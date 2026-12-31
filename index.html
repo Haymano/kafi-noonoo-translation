@@ -259,33 +259,54 @@ footer a { color: var(--blue); text-decoration: none; }
        data-am="የትርጉም ጥያቄዎን ለማቅረብ ቅጹን ይሙሉ።">
       Complete the form to submit your translation request.
     </p>
-    <form onsubmit="submitDemo(event)">
-      <label data-en="Your Name" data-am="ሙሉ ስም">Your Name</label>
-      <input required>
-      <label data-en="Email or Phone Number"
-             data-am="ኢሜይል ወይም ስልክ ቁጥር">Email or Phone Number</label>
-      <input required>
-      <label data-en="Translation Direction"
-             data-am="የትርጉም አቅጣጫ">Translation Direction</label>
-      <select required>
-        <option value="">Select direction</option>
-        <option>Kafi Noonoo → Amharic</option>
-        <option>Kafi Noonoo → English</option>
-        <option>Amharic → Kafi Noonoo</option>
-        <option>English → Kafi Noonoo</option>
-      </select>
-      <label data-en="Text to Translate" data-am="የሚተረጎም ጽሑፍ">Text to Translate</label>
-      <textarea required></textarea>
-      <label data-en="Attach a Document (Optional)"
-             data-am="ሰነድ ያያይዙ (አማራጭ)">Attach a Document (Optional)</label>
-      <input type="file">
-      <button class="button blue" type="submit"
-        data-en="SUBMIT REQUEST" data-am="ጥያቄውን ያቅርቡ">SUBMIT REQUEST</button>
-    </form>
-    <p class="note" data-en="This is a design preview. Online submission will be enabled after the database is connected."
-       data-am="ይህ የንድፍ ቅድመ እይታ ነው። የመስመር ላይ ጥያቄ ማቅረቢያ የውሂብ ጎታው ከተገናኘ በኋላ ይሠራል።">
-      This is a design preview. Online submission will be enabled after the database is connected.
-    </p>
+   <form id="translationForm" onsubmit="submitTranslation(event)">
+
+  <label data-en="Your Name" data-am="ሙሉ ስም">Your Name</label>
+  <input id="customerName" type="text" required>
+
+  <label data-en="Email or Phone Number"
+         data-am="ኢሜይል ወይም ስልክ ቁጥር">
+    Email or Phone Number
+  </label>
+  <input id="customerContact" type="text" required>
+
+  <label data-en="Translation Direction"
+         data-am="የትርጉም አቅጣጫ">
+    Translation Direction
+  </label>
+
+  <select id="languageDirection" required>
+    <option value="">Select direction</option>
+    <option value="Kafi Noonoo → Amharic">Kafi Noonoo → Amharic</option>
+    <option value="Kafi Noonoo → English">Kafi Noonoo → English</option>
+    <option value="Amharic → Kafi Noonoo">Amharic → Kafi Noonoo</option>
+    <option value="English → Kafi Noonoo">English → Kafi Noonoo</option>
+  </select>
+
+  <label data-en="Text to Translate"
+         data-am="የሚተረጎም ጽሑፍ">
+    Text to Translate
+  </label>
+  <textarea id="sourceText"></textarea>
+
+  <label data-en="Attach a Document (Optional)"
+         data-am="ሰነድ ያያይዙ (አማራጭ)">
+    Attach a Document (Optional)
+  </label>
+  <input
+    id="sourceFile"
+    type="file"
+    accept=".pdf,.jpg,.jpeg,.png,.webp,.txt"
+  >
+
+  <button class="button blue" type="submit"
+    data-en="SUBMIT REQUEST"
+    data-am="ጥያቄዎን ያቅርቡ">
+    SUBMIT REQUEST
+  </button>
+
+</form>
+   
   </div>
 </div>
 
