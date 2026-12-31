@@ -331,6 +331,20 @@ function adminNotice(event) {
     ? "The private administrator dashboard will be set up in a later stage."
     : "የአስተዳዳሪ ገጽ በቀጣይ ደረጃ ይዘጋጃል።");
 }
+
 </script>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+const SUPABASE_URL = "https://zyuzorstjhsmvnbaxjld.supabase.co";
+const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_h43RTeIwK9lLCBHx4HbrOw_Ri4ryC0K";
+
+const supabaseClient = window.supabase.createClient(
+  SUPABASE_URL,
+  SUPABASE_PUBLISHABLE_KEY
+);
+</script>
+
 </body>
 </html>
+
