@@ -329,11 +329,123 @@ function openRequest() {
 function closeRequest() {
   document.getElementById("requestModal").style.display = "none";
 }
-function submitDemo(event) {
+async function submitTranslation(event) {
   event.preventDefault();
-  alert(currentLanguage === "en"
-    ? "The request form is a preview. Online submission will be activated after database setup."
-    : "ይህ የቅድመ እይታ ቅጽ ነው። የመስመር ላይ ማቅረቢያ ከውሂብ ጎታ ዝግጅት በኋላ ይሠራል።");
+
+  const name = document.getElementById("customerName").value.trim();
+  const contact = document.getElementById("customerContact").value.trim();
+  const direction = document.getElementById("languageDirection").value;
+  const sourceText = document.getElementById("sourceText").value.trim();
+  const file = document.getElementById("sourceFile").files[0];
+
+  const isEnglish = currentLanguage === "en";
+
+  if (!sourceText && !file) {
+    alert(isEnglish
+      ? "Please enter text or attach a document."
+      : "እባክዎ ጽሑፍ ያስገቡ ወይም ሰነድ ያያይዙ።");
+    return;
+  }
+
+  if (sourceText.length > 10000) {
+    alert(isEnglish
+      ? "Text must not exceed 10,000 characters."
+      : "ጽሑፉ ከ10,000 ፊደላት መብለጥ የለበትም።");
+    return;
+  }
+
+  if (file && file.size > 10 * 1024 * 1024) {
+    alert(isEnglish
+      ? "The document must not exceed 10 MB."
+      : "የሰነዱ መጠን ከ10 ሜጋባይት መብለጥ የለበትም።");
+    return;
+  }
+
+  const allowedTypes = [
+    "application/pdf",
+    "image/jpeg",
+    "image/png",
+    "image/webp",
+    "text/plain"
+  ];
+
+  if (file && !allowedTypes.includes(file.type)) {
+    alert(isEnglish
+      ? "Unsupported document type."
+      : "የሰነዱ ዓይነት አይደገፍም።");
+    return;
+  }
+
+  const submitButton = document.querySelector(
+    "#translationForm button[type='submit']"
+  );
+
+  submitButton.disabled = true;
+  submitButton.textContent = isEnglish ? "Submitting..." : "በማቅረብ ላይ...";
+
+  let filePath = null;
+
+  try {
+    if (file) {
+      const extension = file.name.split(".").pop().toLowerCase();
+      filePath = crypto.randomUUID() + "." + extension;
+
+      const { error: uploadError } = await supabaseClient
+        .storage
+        .from("translation-documents")
+        .upload(filePath, file, {
+          upsert: false,
+          contentType: file.type
+        });
+
+      if (uploadError) throw uploadError;
+    }
+
+    const { data, error } = await supabaseClient.rpc(
+      "submit_translation_request",
+      {
+        p_customer_name: name,
+        p_customer_contact: contact,
+        p_language_direction: direction,
+        p_source_text: sourceText,
+        p_source_file_path: filePath
+      }
+    );
+
+    if (error) throw error;
+
+    const result = data[0];
+
+    alert(
+      (isEnglish
+        ? "Your request was submitted successfully!\n\nReference Number: "
+        : "ጥያቄዎ በተሳካ ሁኔታ ቀርቧል!\n\nየማጣቀሻ ቁጥር: ")
+      + result.reference_number
+      + (isEnglish
+        ? "\n\nTracking Code: "
+        : "\n\nየመከታተያ ኮድ: ")
+      + result.tracking_code
+      + (isEnglish
+        ? "\n\nPlease save both codes."
+        : "\n\nሁለቱንም ኮዶች ያስቀምጡ።")
+    );
+
+    document.getElementById("translationForm").reset();
+    closeRequest();
+
+  } catch (error) {
+    console.error("Submission error:", error);
+
+    alert(isEnglish
+      ? "Submission failed. Please try again."
+      : "ጥያቄውን ማቅረብ አልተሳካም። እባክዎ እንደገና ይሞክሩ።");
+
+  } finally {
+    submitButton.disabled = false;
+    submitButton.textContent = isEnglish
+      ? "SUBMIT REQUEST"
+      : "ጥያቄዎን ያቅርቡ";
+  }
 }
 function checkRequest() {
   const reference = document.getElementById("reference").value.trim();
