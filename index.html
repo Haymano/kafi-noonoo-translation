@@ -476,16 +476,74 @@ async function submitTranslation(event) {
       : "ጥያቄዎን ያቅርቡ";
   }
 }
-function checkRequest() {
+async function checkRequest() {
   const reference = document.getElementById("reference").value.trim();
+  const trackingCode = document.getElementById("trackingCode").value.trim();
   const message = document.getElementById("trackingMessage");
-  message.textContent = reference
-    ? (currentLanguage === "en"
-      ? "Request tracking will be activated after database setup."
-      : "የጥያቄ ክትትል ከውሂብ ጎታ ዝግጅት በኋላ ይሠራል።")
-    : (currentLanguage === "en"
-      ? "Please enter your reference number."
-      : "እባክዎ የጥያቄ መለያ ቁጥርዎን ያስገቡ።");
+  const isEnglish = currentLanguage === "en";
+
+  if (!reference || !trackingCode) {
+    message.textContent = isEnglish
+      ? "Please enter both your reference number and tracking code."
+      : "እባክዎ የማጣቀሻ ቁጥርዎንና የመከታተያ ኮድዎን ያስገቡ።";
+    return;
+  }
+
+  const button = document.querySelector(
+    "#tracking button"
+  );
+
+  button.disabled = true;
+  message.textContent = isEnglish
+    ? "Checking your request..."
+    : "ጥያቄዎን በማጣራት ላይ...";
+
+  try {
+    const { data, error } = await supabaseClient.rpc(
+      "track_translation_request",
+      {
+        p_reference_number: reference,
+        p_tracking_code: trackingCode
+      }
+    );
+
+    if (error) throw error;
+
+    if (!data || data.length === 0) {
+      message.textContent = isEnglish
+        ? "No request found. Please check both codes and try again."
+        : "ጥያቄ አልተገኘም። ሁለቱንም ኮዶች አረጋግጠው እንደገና ይሞክሩ።";
+      return;
+    }
+
+    const request = data[0];
+
+    let result = isEnglish
+      ? "Request status: " + request.request_status
+      : "የጥያቄው ሁኔታ: " + request.request_status;
+
+    if (request.translated_text) {
+      result += isEnglish
+        ? "\n\nTranslation:\n" + request.translated_text
+        : "\n\nትርጉም:\n" + request.translated_text;
+    } else {
+      result += isEnglish
+        ? "\n\nYour translation is not ready yet."
+        : "\n\nትርጉምዎ ገና አልተዘጋጀም።";
+    }
+
+    message.textContent = result;
+
+  } catch (error) {
+    console.error("Tracking error:", error);
+
+    message.textContent = isEnglish
+      ? "Unable to check your request. Please try again."
+      : "ጥያቄዎን ማጣራት አልተቻለም። እባክዎ እንደገና ይሞክሩ።";
+
+  } finally {
+    button.disabled = false;
+  }
 }
 function adminNotice(event) {
   event.preventDefault();
