@@ -222,19 +222,48 @@ footer a { color: var(--blue); text-decoration: none; }
 
 <section class="tracking" id="tracking">
   <div class="panel">
-    <h2 class="section-title" data-en="Check Your Request"
-        data-am="ጥያቄዎን ይከታተሉ">Check Your Request</h2>
+
+    <h2 class="section-title"
+        data-en="Check Your Request"
+        data-am="ጥያቄዎን ይከታተሉ">
+      Check Your Request
+    </h2>
+
     <p class="intro"
-       data-en="Already submitted a translation request? Enter your reference number to check its progress."
-       data-am="የትርጉም ጥያቄ አቅርበዋል? ሂደቱ ምን ደረጃ ላይ እንዳለ ለማወቅ የጥያቄ መለያ ቁጥርዎን ያስገቡ።">
-      Already submitted a translation request? Enter your reference number to check its progress.
+       data-en="Enter your reference number and tracking code to check your request."
+       data-am="ጥያቄዎን ለመከታተል የማጣቀሻ ቁጥርዎንና የመከታተያ ኮድዎን ያስገቡ።">
+      Enter your reference number and tracking code to check your request.
     </p>
+
     <label data-en="Request Reference Number"
-           data-am="የጥያቄ መለያ ቁጥር">Request Reference Number</label>
-    <input id="reference" placeholder="e.g. KN-0001">
-    <button class="button red" onclick="checkRequest()"
-      data-en="CHECK REQUEST" data-am="ጥያቄውን ያጣሩ">CHECK REQUEST</button>
+           data-am="የጥያቄ ማጣቀሻ ቁጥር">
+      Request Reference Number
+    </label>
+
+    <input id="reference"
+           type="text"
+           placeholder="e.g. KN-XXXXXXXXXXXX"
+           required>
+
+    <label data-en="Tracking Code"
+           data-am="የመከታተያ ኮድ">
+      Tracking Code
+    </label>
+
+    <input id="trackingCode"
+           type="text"
+           placeholder="Enter your tracking code"
+           required>
+
+    <button class="button red"
+            onclick="checkRequest()"
+            data-en="CHECK REQUEST"
+            data-am="ጥያቄውን ያጣሩ">
+      CHECK REQUEST
+    </button>
+
     <p class="note" id="trackingMessage"></p>
+
   </div>
 </section>
 </main>
