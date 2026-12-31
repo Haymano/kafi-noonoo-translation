@@ -1,0 +1,175 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Administrator Login | Kafi Noonoo</title>
+
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #F4F6F4;
+      font-family: Arial, sans-serif;
+      color: #263238;
+      padding: 20px;
+    }
+
+    .login-panel {
+      width: 100%;
+      max-width: 420px;
+      background: #FFFFFF;
+      padding: 35px;
+      border-radius: 12px;
+      box-shadow: 0 4px 20px rgba(0,0,0,0.08);
+    }
+
+    h1 {
+      color: #145C3B;
+      text-align: center;
+      font-size: 24px;
+    }
+
+    p {
+      text-align: center;
+      color: #667085;
+      line-height: 1.5;
+    }
+
+    label {
+      display: block;
+      margin-top: 20px;
+      margin-bottom: 7px;
+      font-weight: bold;
+    }
+
+    input {
+      width: 100%;
+      padding: 13px;
+      border: 1px solid #D0D5DD;
+      border-radius: 6px;
+      font-size: 16px;
+    }
+
+    button {
+      width: 100%;
+      margin-top: 25px;
+      padding: 14px;
+      background: #145C3B;
+      color: white;
+      border: none;
+      border-radius: 6px;
+      font-size: 16px;
+      font-weight: bold;
+      cursor: pointer;
+    }
+
+    button:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+
+    #loginMessage {
+      margin-top: 18px;
+      color: #D62828;
+      font-size: 14px;
+      overflow-wrap: anywhere;
+    }
+  </style>
+</head>
+
+<body>
+
+  <div class="login-panel">
+
+    <h1>KAFI NOONOO</h1>
+
+    <p>Administrator Login</p>
+
+    <form id="loginForm">
+
+      <label for="adminEmail">Email Address</label>
+      <input
+        id="adminEmail"
+        type="email"
+        required
+        autocomplete="username"
+      >
+
+      <label for="adminPassword">Password</label>
+      <input
+        id="adminPassword"
+        type="password"
+        required
+        autocomplete="current-password"
+      >
+
+      <button type="submit" id="loginButton">
+        SIGN IN
+      </button>
+
+      <p id="loginMessage"></p>
+
+    </form>
+
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+  <script>
+    const SUPABASE_URL = "https://zyuzorstjhsmvnbaxjld.supabase.co";
+
+    const SUPABASE_PUBLISHABLE_KEY =
+      "sb_publishable_h43RTeIwK9lLCBHx4HbrOw_Ri4ryC0K";
+
+    const supabaseClient = window.supabase.createClient(
+      SUPABASE_URL,
+      SUPABASE_PUBLISHABLE_KEY
+    );
+
+    const loginForm = document.getElementById("loginForm");
+
+    loginForm.addEventListener("submit", async function(event) {
+      event.preventDefault();
+
+      const email = document.getElementById("adminEmail").value.trim();
+      const password = document.getElementById("adminPassword").value;
+      const message = document.getElementById("loginMessage");
+      const button = document.getElementById("loginButton");
+
+      button.disabled = true;
+      button.textContent = "SIGNING IN...";
+      message.textContent = "";
+
+      try {
+        const { data, error } = await supabaseClient.auth.signInWithPassword({
+          email: email,
+          password: password
+        });
+
+        if (error) throw error;
+
+        window.location.href = "dashboard.html";
+
+      } catch (error) {
+        console.error("Login error:", error);
+        message.textContent =
+          "Login failed. Please check your email and password.";
+
+      } finally {
+        button.disabled = false;
+        button.textContent = "SIGN IN";
+      }
+    });
+  </script>
+
+</body>
+</html>
