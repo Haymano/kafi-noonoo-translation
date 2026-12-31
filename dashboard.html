@@ -1,0 +1,395 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Administrator Dashboard | Kafi Noonoo</title>
+
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      background: #F4F6F4;
+      color: #263238;
+      font-family: Arial, sans-serif;
+    }
+
+    header {
+      background: #145C3B;
+      color: white;
+      padding: 20px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 15px;
+    }
+
+    header h1 {
+      margin: 0;
+      font-size: 22px;
+    }
+
+    button {
+      cursor: pointer;
+      border: none;
+      border-radius: 5px;
+      padding: 11px 16px;
+      font-weight: bold;
+    }
+
+    .logout {
+      background: white;
+      color: #145C3B;
+    }
+
+    main {
+      max-width: 1000px;
+      margin: 30px auto;
+      padding: 0 15px;
+    }
+
+    .top-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+
+    .refresh {
+      background: #1769AA;
+      color: white;
+    }
+
+    .request-card {
+      background: white;
+      border-radius: 9px;
+      padding: 22px;
+      margin-bottom: 20px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.06);
+    }
+
+    .request-card h3 {
+      color: #145C3B;
+      margin-top: 0;
+      overflow-wrap: anywhere;
+    }
+
+    .detail {
+      margin: 9px 0;
+      line-height: 1.5;
+      overflow-wrap: anywhere;
+    }
+
+    .field-label {
+      display: block;
+      font-weight: bold;
+      margin-top: 18px;
+      margin-bottom: 7px;
+    }
+
+    select, textarea {
+      width: 100%;
+      padding: 11px;
+      border: 1px solid #D0D5DD;
+      border-radius: 5px;
+      font-size: 15px;
+      font-family: inherit;
+    }
+
+    textarea {
+      min-height: 130px;
+      resize: vertical;
+    }
+
+    .save-button {
+      background: #145C3B;
+      color: white;
+      margin-top: 12px;
+    }
+
+    .document-button {
+      display: inline-block;
+      background: #1769AA;
+      color: white;
+      text-decoration: none;
+      padding: 10px 14px;
+      border-radius: 5px;
+      margin-top: 8px;
+    }
+
+    .message {
+      color: #667085;
+      line-height: 1.5;
+    }
+
+    #dashboardMessage {
+      margin-bottom: 20px;
+      overflow-wrap: anywhere;
+    }
+  </style>
+</head>
+
+<body>
+
+<header>
+  <h1>KAFI NOONOO — ADMIN</h1>
+  <button class="logout" id="logoutButton">SIGN OUT</button>
+</header>
+
+<main>
+
+  <div class="top-bar">
+    <h2>Translation Requests</h2>
+    <button class="refresh" id="refreshButton">
+      REFRESH REQUESTS
+    </button>
+  </div>
+
+  <p id="dashboardMessage" class="message">
+    Checking administrator access...
+  </p>
+
+  <div id="requestsList"></div>
+
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+<script>
+const SUPABASE_URL = "https://zyuzorstjhsmvnbaxjld.supabase.co";
+
+const SUPABASE_PUBLISHABLE_KEY =
+  "sb_publishable_h43RTeIwK9lLCBHx4HbrOw_Ri4ryC0K";
+
+const supabaseClient = window.supabase.createClient(
+  SUPABASE_URL,
+  SUPABASE_PUBLISHABLE_KEY
+);
+
+const requestsList = document.getElementById("requestsList");
+const dashboardMessage = document.getElementById("dashboardMessage");
+
+async function checkAdminAccess() {
+  const { data: sessionData, error: sessionError } =
+    await supabaseClient.auth.getSession();
+
+  if (sessionError || !sessionData.session) {
+    window.location.href = "admin.html";
+    return false;
+  }
+
+  const { data: isAdmin, error } =
+    await supabaseClient.rpc("is_admin");
+
+  if (error || isAdmin !== true) {
+    await supabaseClient.auth.signOut();
+    alert("Administrator access denied.");
+    window.location.href = "admin.html";
+    return false;
+  }
+
+  return true;
+}
+
+function addText(parent, label, value) {
+  const paragraph = document.createElement("p");
+  paragraph.className = "detail";
+
+  const strong = document.createElement("strong");
+  strong.textContent = label + ": ";
+
+  paragraph.appendChild(strong);
+  paragraph.appendChild(
+    document.createTextNode(value || "Not provided")
+  );
+
+  parent.appendChild(paragraph);
+}
+
+async function loadRequests() {
+  requestsList.replaceChildren();
+  dashboardMessage.textContent = "Loading requests...";
+
+  const { data, error } = await supabaseClient
+    .from("translation_requests")
+    .select(`
+      id,
+      created_at,
+      customer_name,
+      customer_contact,
+      language_direction,
+      source_text,
+      status,
+      translated_text,
+      reference_number,
+      source_file_path,
+      admin_notes
+    `)
+    .order("created_at", { ascending: false });
+
+  if (error) {
+    console.error(error);
+    dashboardMessage.textContent =
+      "Could not load requests. Please refresh and try again.";
+    return;
+  }
+
+  if (!data || data.length === 0) {
+    dashboardMessage.textContent = "No translation requests yet.";
+    return;
+  }
+
+  dashboardMessage.textContent =
+    "Total requests: " + data.length;
+
+  data.forEach(request => {
+    const card = document.createElement("section");
+    card.className = "request-card";
+
+    const heading = document.createElement("h3");
+    heading.textContent =
+      "Request " + request.reference_number;
+    card.appendChild(heading);
+
+    addText(card, "Date",
+      new Date(request.created_at).toLocaleString());
+
+    addText(card, "Customer", request.customer_name);
+    addText(card, "Contact", request.customer_contact);
+    addText(card, "Direction", request.language_direction);
+    addText(card, "Source text", request.source_text);
+
+    if (request.source_file_path) {
+      const documentButton = document.createElement("button");
+      documentButton.className = "document-button";
+      documentButton.textContent = "DOWNLOAD ATTACHED DOCUMENT";
+
+      documentButton.addEventListener("click", async () => {
+        documentButton.disabled = true;
+
+        try {
+          const { data: fileData, error: fileError } =
+            await supabaseClient.storage
+              .from("translation-documents")
+              .createSignedUrl(request.source_file_path, 60);
+
+          if (fileError) throw fileError;
+
+          window.open(fileData.signedUrl, "_blank");
+
+        } catch (error) {
+          console.error(error);
+          alert("Could not open the document.");
+
+        } finally {
+          documentButton.disabled = false;
+        }
+      });
+
+      card.appendChild(documentButton);
+    }
+
+    const statusLabel = document.createElement("label");
+    statusLabel.className = "field-label";
+    statusLabel.textContent = "Request Status";
+    card.appendChild(statusLabel);
+
+    const statusSelect = document.createElement("select");
+
+    ["New", "In Progress", "Completed", "On Hold"].forEach(status => {
+      const option = document.createElement("option");
+      option.value = status;
+      option.textContent = status;
+      statusSelect.appendChild(option);
+    });
+
+    statusSelect.value = request.status || "New";
+    card.appendChild(statusSelect);
+
+    const translationLabel = document.createElement("label");
+    translationLabel.className = "field-label";
+    translationLabel.textContent = "Completed Translation";
+    card.appendChild(translationLabel);
+
+    const translationInput = document.createElement("textarea");
+    translationInput.placeholder =
+      "Enter the completed translation here...";
+    translationInput.value = request.translated_text || "";
+    card.appendChild(translationInput);
+
+    const notesLabel = document.createElement("label");
+    notesLabel.className = "field-label";
+    notesLabel.textContent = "Private Administrator Notes";
+    card.appendChild(notesLabel);
+
+    const notesInput = document.createElement("textarea");
+    notesInput.placeholder = "Private notes...";
+    notesInput.value = request.admin_notes || "";
+    card.appendChild(notesInput);
+
+    const saveButton = document.createElement("button");
+    saveButton.className = "save-button";
+    saveButton.textContent = "SAVE CHANGES";
+
+    saveButton.addEventListener("click", async () => {
+      saveButton.disabled = true;
+      saveButton.textContent = "SAVING...";
+
+      try {
+        const { error: updateError } = await supabaseClient
+          .from("translation_requests")
+          .update({
+            status: statusSelect.value,
+            translated_text: translationInput.value,
+            admin_notes: notesInput.value
+          })
+          .eq("id", request.id);
+
+        if (updateError) throw updateError;
+
+        alert("Request updated successfully.");
+
+      } catch (error) {
+        console.error(error);
+        alert("Could not save changes. Please try again.");
+
+      } finally {
+        saveButton.disabled = false;
+        saveButton.textContent = "SAVE CHANGES";
+      }
+    });
+
+    card.appendChild(saveButton);
+    requestsList.appendChild(card);
+  });
+}
+
+document.getElementById("refreshButton")
+  .addEventListener("click", loadRequests);
+
+document.getElementById("logoutButton")
+  .addEventListener("click", async () => {
+    await supabaseClient.auth.signOut();
+    window.location.href = "admin.html";
+  });
+
+async function startDashboard() {
+  const allowed = await checkAdminAccess();
+
+  if (allowed) {
+    await loadRequests();
+  }
+}
+
+startDashboard();
+</script>
+
+</body>
+</html>
