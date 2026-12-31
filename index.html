@@ -1,0 +1,336 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Kafi Noonoo | Human Translation Service</title>
+<style>
+:root {
+  --green: #145C3B;
+  --blue: #1769AA;
+  --red: #D62828;
+  --white: #FFFFFF;
+  --dark: #263238;
+  --muted: #667085;
+  --light: #F4F6F4;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  font-family: Arial, "Noto Sans Ethiopic", sans-serif;
+  color: var(--dark);
+  background: var(--white);
+  line-height: 1.6;
+}
+header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 18px 7%;
+  border-bottom: 1px solid #eee;
+}
+.brand { color: var(--green); font-size: 23px; font-weight: 800; }
+.brand small {
+  display: block;
+  font-size: 10px;
+  letter-spacing: 1.5px;
+  color: var(--muted);
+}
+nav { display: flex; align-items: center; gap: 20px; }
+nav a {
+  text-decoration: none;
+  color: var(--dark);
+  font-size: 14px;
+}
+.language {
+  border: 1px solid #ddd;
+  background: white;
+  padding: 8px 12px;
+  border-radius: 6px;
+  cursor: pointer;
+  color: var(--green);
+  font-weight: bold;
+}
+.hero {
+  background: var(--green);
+  color: white;
+  padding: 75px 8%;
+}
+.hero-content { max-width: 760px; }
+.eyebrow { color: #DCECE2; letter-spacing: 2px; font-size: 12px; }
+.hero h1 { font-size: clamp(32px, 5vw, 49px); line-height: 1.2; margin: 16px 0; }
+.hero p { max-width: 600px; color: #F0F5F1; font-size: 17px; }
+.button {
+  display: inline-block;
+  background: white;
+  color: var(--green);
+  border: 0;
+  border-radius: 6px;
+  padding: 13px 22px;
+  font-weight: bold;
+  text-decoration: none;
+  cursor: pointer;
+}
+.button.blue { background: var(--blue); color: white; }
+.button.red { background: var(--red); color: white; }
+section { padding: 55px 8%; }
+.section-title { color: var(--green); font-size: 27px; margin-top: 0; }
+.intro { max-width: 750px; color: var(--muted); }
+.directions {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 15px;
+  margin-top: 25px;
+}
+.direction {
+  border: 1px solid #e4e8e5;
+  border-radius: 8px;
+  padding: 18px;
+  font-weight: bold;
+  background: white;
+}
+.direction span { color: var(--blue); }
+.tracking { background: var(--light); }
+.panel {
+  max-width: 650px;
+  margin: auto;
+  background: white;
+  border: 1px solid #e5e7eb;
+  border-radius: 10px;
+  padding: 28px;
+}
+input, select, textarea {
+  width: 100%;
+  padding: 12px;
+  margin: 7px 0 16px;
+  border: 1px solid #d1d5db;
+  border-radius: 6px;
+  font: inherit;
+  background: white;
+}
+label { font-size: 14px; font-weight: bold; }
+textarea { min-height: 130px; resize: vertical; }
+footer {
+  background: #F4F6F4;
+  text-align: center;
+  padding: 25px;
+  color: var(--muted);
+  font-size: 13px;
+}
+footer a { color: var(--blue); text-decoration: none; }
+.modal {
+  display: none;
+  position: fixed;
+  inset: 0;
+  background: rgba(0,0,0,.55);
+  z-index: 10;
+  padding: 20px;
+  overflow-y: auto;
+}
+.modal-box {
+  background: white;
+  max-width: 600px;
+  margin: 35px auto;
+  padding: 28px;
+  border-radius: 10px;
+}
+.modal-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.close {
+  border: none;
+  background: none;
+  font-size: 28px;
+  cursor: pointer;
+}
+.note { color: var(--muted); font-size: 13px; }
+@media(max-width:650px) {
+  header { padding: 14px 5%; }
+  nav { gap: 10px; }
+  nav a { display: none; }
+  .hero { padding: 55px 6%; }
+  section { padding: 42px 6%; }
+  .directions { grid-template-columns: 1fr; }
+  .panel { padding: 20px; }
+}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand">
+    KAFI NOONOO
+    <small>HUMAN TRANSLATION SERVICE</small>
+  </div>
+  <nav>
+    <a href="#home" data-en="Home" data-am="መነሻ">Home</a>
+    <a href="#services" data-en="Our Service" data-am="አገልግሎታችን">Our Service</a>
+    <a href="#tracking" data-en="Check Request" data-am="ጥያቄ ይከታተሉ">Check Request</a>
+    <button class="language" onclick="switchLanguage()">አማርኛ</button>
+  </nav>
+</header>
+
+<main>
+<section class="hero" id="home">
+  <div class="hero-content">
+    <div class="eyebrow">HUMAN TRANSLATION SERVICE</div>
+    <h1 data-en="Connecting Languages, Connecting People."
+        data-am="ቋንቋዎችን ማገናኘት፣ ሰዎችን ማቀራረብ።">
+      Connecting Languages, Connecting People.
+    </h1>
+    <p data-en="A human translation service connecting Kafi Noonoo, Amharic and English."
+       data-am="ካፊ ኖኖን፣ አማርኛንና እንግሊዝኛን የሚያገናኝ የሰው ለሰው የትርጉም አገልግሎት።">
+      A human translation service connecting Kafi Noonoo, Amharic and English.
+    </p>
+    <button class="button" onclick="openRequest()"
+      data-en="REQUEST TRANSLATION →"
+      data-am="የትርጉም ጥያቄ ያቅርቡ →">
+      REQUEST TRANSLATION →
+    </button>
+  </div>
+</section>
+
+<section id="services">
+  <h2 class="section-title" data-en="What We Do" data-am="አገልግሎታችን">What We Do</h2>
+  <p class="intro"
+     data-en="We help people translate words, sentences, letters and documents between Kafi Noonoo and Amharic or English. Every translation is handled by a human translator."
+     data-am="ቃላትን፣ ዓረፍተ ነገሮችን፣ ደብዳቤዎችንና ሰነዶችን በካፊ ኖኖ፣ በአማርኛና በእንግሊዝኛ እንዲተረጎሙ እናግዛለን። ትርጉሞች በሰው አስተርጓሚ ይከናወናሉ።">
+    We help people translate words, sentences, letters and documents between Kafi Noonoo and Amharic or English. Every translation is handled by a human translator.
+  </p>
+
+  <h3 class="section-title" data-en="Available Language Directions"
+      data-am="የትርጉም አቅጣጫዎች">Available Language Directions</h3>
+
+  <div class="directions">
+    <div class="direction">Kafi Noonoo <span>→</span> Amharic</div>
+    <div class="direction">Kafi Noonoo <span>→</span> English</div>
+    <div class="direction">Amharic <span>→</span> Kafi Noonoo</div>
+    <div class="direction">English <span>→</span> Kafi Noonoo</div>
+  </div>
+
+  <p style="margin-top:28px">
+    <button class="button blue" onclick="openRequest()"
+      data-en="Submit a Translation Request"
+      data-am="የትርጉም ጥያቄ ያቅርቡ">
+      Submit a Translation Request
+    </button>
+  </p>
+</section>
+
+<section class="tracking" id="tracking">
+  <div class="panel">
+    <h2 class="section-title" data-en="Check Your Request"
+        data-am="ጥያቄዎን ይከታተሉ">Check Your Request</h2>
+    <p class="intro"
+       data-en="Already submitted a translation request? Enter your reference number to check its progress."
+       data-am="የትርጉም ጥያቄ አቅርበዋል? ሂደቱን ለማወቅ የጥያቄ መለያ ቁጥርዎን ያስገቡ።">
+      Already submitted a translation request? Enter your reference number to check its progress.
+    </p>
+    <label data-en="Request Reference Number"
+           data-am="የጥያቄ መለያ ቁጥር">Request Reference Number</label>
+    <input id="reference" placeholder="e.g. KN-0001">
+    <button class="button red" onclick="checkRequest()"
+      data-en="CHECK REQUEST" data-am="ጥያቄውን ይፈትሹ">CHECK REQUEST</button>
+    <p class="note" id="trackingMessage"></p>
+  </div>
+</section>
+</main>
+
+<footer>
+  <strong>KAFI NOONOO HUMAN TRANSLATION SERVICE</strong>
+  <p>Language • Communication • Understanding</p>
+  <a href="#" onclick="adminNotice(event)"
+     data-en="Administrator Access"
+     data-am="የአስተዳዳሪ መግቢያ">Administrator Access</a>
+  <p>© 2026 Kafi Noonoo Human Translation Service</p>
+</footer>
+
+<div class="modal" id="requestModal">
+  <div class="modal-box">
+    <div class="modal-top">
+      <h2 class="section-title" data-en="Translation Request"
+          data-am="የትርጉም ጥያቄ">Translation Request</h2>
+      <button class="close" onclick="closeRequest()">×</button>
+    </div>
+    <p class="note" data-en="Complete the form to submit your translation request."
+       data-am="የትርጉም ጥያቄዎን ለማቅረብ ቅጹን ይሙሉ።">
+      Complete the form to submit your translation request.
+    </p>
+    <form onsubmit="submitDemo(event)">
+      <label data-en="Your Name" data-am="ሙሉ ስም">Your Name</label>
+      <input required>
+      <label data-en="Email or Phone Number"
+             data-am="ኢሜይል ወይም ስልክ ቁጥር">Email or Phone Number</label>
+      <input required>
+      <label data-en="Translation Direction"
+             data-am="የትርጉም አቅጣጫ">Translation Direction</label>
+      <select required>
+        <option value="">Select direction</option>
+        <option>Kafi Noonoo → Amharic</option>
+        <option>Kafi Noonoo → English</option>
+        <option>Amharic → Kafi Noonoo</option>
+        <option>English → Kafi Noonoo</option>
+      </select>
+      <label data-en="Text to Translate" data-am="የሚተረጎም ጽሑፍ">Text to Translate</label>
+      <textarea required></textarea>
+      <label data-en="Attach a Document (Optional)"
+             data-am="ሰነድ ያያይዙ (አማራጭ)">Attach a Document (Optional)</label>
+      <input type="file">
+      <button class="button blue" type="submit"
+        data-en="SUBMIT REQUEST" data-am="ጥያቄውን ያቅርቡ">SUBMIT REQUEST</button>
+    </form>
+    <p class="note" data-en="This is a design preview. Online submission will be enabled after the database is connected."
+       data-am="ይህ የንድፍ ቅድመ እይታ ነው። የመስመር ላይ ጥያቄ ማቅረቢያ የውሂብ ጎታው ከተገናኘ በኋላ ይሠራል።">
+      This is a design preview. Online submission will be enabled after the database is connected.
+    </p>
+  </div>
+</div>
+
+<script>
+let currentLanguage = "en";
+
+function switchLanguage() {
+  currentLanguage = currentLanguage === "en" ? "am" : "en";
+  document.documentElement.lang = currentLanguage;
+  document.querySelectorAll("[data-en]").forEach(element => {
+    element.textContent = element.dataset[currentLanguage];
+  });
+  document.querySelector(".language").textContent =
+    currentLanguage === "en" ? "አማርኛ" : "English";
+}
+
+function openRequest() {
+  document.getElementById("requestModal").style.display = "block";
+}
+function closeRequest() {
+  document.getElementById("requestModal").style.display = "none";
+}
+function submitDemo(event) {
+  event.preventDefault();
+  alert(currentLanguage === "en"
+    ? "The request form is a preview. Online submission will be activated after database setup."
+    : "ይህ የቅድመ እይታ ቅጽ ነው። የመስመር ላይ ማቅረቢያ ከውሂብ ጎታ ዝግጅት በኋላ ይሠራል።");
+}
+function checkRequest() {
+  const reference = document.getElementById("reference").value.trim();
+  const message = document.getElementById("trackingMessage");
+  message.textContent = reference
+    ? (currentLanguage === "en"
+      ? "Request tracking will be activated after database setup."
+      : "የጥያቄ ክትትል ከውሂብ ጎታ ዝግጅት በኋላ ይሠራል።")
+    : (currentLanguage === "en"
+      ? "Please enter your reference number."
+      : "እባክዎ የጥያቄ መለያ ቁጥርዎን ያስገቡ።");
+}
+function adminNotice(event) {
+  event.preventDefault();
+  alert(currentLanguage === "en"
+    ? "The private administrator dashboard will be set up in a later stage."
+    : "የአስተዳዳሪ ገጽ በቀጣይ ደረጃ ይዘጋጃል።");
+}
+</script>
+</body>
+</html>
