@@ -328,7 +328,6 @@ footer a { color: var(--blue); text-decoration: none; }
     accept=".pdf,.jpg,.jpeg,.png,.webp,.txt"
   >
 
-
   <button class="button blue" type="submit"
     data-en="SUBMIT REQUEST"
     data-am="ጥያቄዎን ያቅርቡ">
@@ -367,55 +366,116 @@ async function submitTranslation(event) {
   const direction = document.getElementById("languageDirection").value;
   const sourceText = document.getElementById("sourceText").value.trim();
   const file = document.getElementById("sourceFile").files[0];
+
   const isEnglish = currentLanguage === "en";
 
   if (!sourceText && !file) {
-    alert(isEnglish ? "Please enter text or attach a document." : "እባክዎ ጽሑፍ ያስገቡ ወይም ሰነድ ያያይዙ።");
-    return;
-  }
-  if (sourceText.length > 10000) {
-    alert(isEnglish ? "Text must not exceed 10,000 characters." : "ጽሑፉ ከ10,000 ፊደላት መብለጥ የለበትም።");
-    return;
-  }
-  if (file && file.size > 10 * 1024 * 1024) {
-    alert(isEnglish ? "The document must not exceed 10 MB." : "የሰነዱ መጠን ከ10 ሜጋባይት መብለጥ የለበትም።");
+    alert(isEnglish
+      ? "Please enter text or attach a document."
+      : "እባክዎ ጽሑፍ ያስገቡ ወይም ሰነድ ያያይዙ።");
     return;
   }
 
-  const submitButton = document.querySelector("#translationForm button[type='submit']");
+  if (sourceText.length > 10000) {
+    alert(isEnglish
+      ? "Text must not exceed 10,000 characters."
+      : "ጽሑፉ ከ10,000 ፊደላት መብለጥ የለበትም።");
+    return;
+  }
+
+  if (file && file.size > 10 * 1024 * 1024) {
+    alert(isEnglish
+      ? "The document must not exceed 10 MB."
+      : "የሰነዱ መጠን ከ10 ሜጋባይት መብለጥ የለበትም።");
+    return;
+  }
+
+  const allowedTypes = [
+    "application/pdf",
+    "image/jpeg",
+    "image/png",
+    "image/webp",
+    "text/plain"
+  ];
+
+  if (file && !allowedTypes.includes(file.type)) {
+    alert(isEnglish
+      ? "Unsupported document type."
+      : "የሰነዱ ዓይነት አይደገፍም።");
+    return;
+  }
+
+  const submitButton = document.querySelector(
+    "#translationForm button[type='submit']"
+  );
+
   submitButton.disabled = true;
   submitButton.textContent = isEnglish ? "Submitting..." : "በማቅረብ ላይ...";
 
-  try {
-    const formData = new FormData();
-    formData.append("customer_name", name);
-    formData.append("customer_contact", contact);
-    formData.append("language_direction", direction);
-    formData.append("source_text", sourceText);
-    if (file) formData.append("source_file", file);
+  let filePath = null;
 
-    const response = await fetch("/api/submit", { method: "POST", body: formData });
-    const result = await response.json();
-    if (!response.ok) throw new Error(result.error || "Submission failed.");
+  try {
+    if (file) {
+      const extension = file.name.split(".").pop().toLowerCase();
+      filePath = crypto.randomUUID() + "." + extension;
+
+      const { error: uploadError } = await supabaseClient
+        .storage
+        .from("translation-documents")
+        .upload(filePath, file, {
+          upsert: false,
+          contentType: file.type
+        });
+
+      if (uploadError) throw uploadError;
+    }
+
+    const { data, error } = await supabaseClient.rpc(
+      "submit_translation_request",
+      {
+        p_customer_name: name,
+        p_customer_contact: contact,
+        p_language_direction: direction,
+        p_source_text: sourceText,
+        p_source_file_path: filePath
+      }
+    );
+
+    if (error) throw error;
+
+    const result = data[0];
 
     alert(
-      (isEnglish ? "Your request was submitted successfully!\n\nReference Number: " : "ጥያቄዎ በተሳካ ሁኔታ ቀርቧል!\n\nየማጣቀሻ ቁጥር: ")
+      (isEnglish
+        ? "Your request was submitted successfully!\n\nReference Number: "
+        : "ጥያቄዎ በተሳካ ሁኔታ ቀርቧል!\n\nየማጣቀሻ ቁጥር: ")
       + result.reference_number
-      + (isEnglish ? "\n\nTracking Code: " : "\n\nየመከታተያ ኮድ: ")
+      + (isEnglish
+        ? "\n\nTracking Code: "
+        : "\n\nየመከታተያ ኮድ: ")
       + result.tracking_code
-      + (isEnglish ? "\n\nPlease save both codes." : "\n\nሁለቱንም ኮዶች ያስቀምጡ።")
+      + (isEnglish
+        ? "\n\nPlease save both codes."
+        : "\n\nሁለቱንም ኮዶች ያስቀምጡ።")
     );
 
     document.getElementById("translationForm").reset();
     closeRequest();
+
   } catch (error) {
-    alert(error.message || (isEnglish ? "Submission failed. Please try again." : "ጥያቄውን ማቅረብ አልተሳካም።"));
+    console.error("Submission error:", error);
+
+    alert(isEnglish
+      ? "Submission failed. Please try again."
+      : "ጥያቄውን ማቅረብ አልተሳካም። እባክዎ እንደገና ይሞክሩ።");
+
   } finally {
     submitButton.disabled = false;
-    submitButton.textContent = isEnglish ? "SUBMIT REQUEST" : "ጥያቄዎን ያቅርቡ";
+    submitButton.textContent = isEnglish
+      ? "SUBMIT REQUEST"
+      : "ጥያቄዎን ያቅርቡ";
   }
 }
-
 async function checkRequest() {
   const reference = document.getElementById("reference").value.trim();
   const trackingCode = document.getElementById("trackingCode").value.trim();
@@ -429,18 +489,25 @@ async function checkRequest() {
     return;
   }
 
-  const button = document.querySelector("#tracking button");
+  const button = document.querySelector(
+    "#tracking button"
+  );
+
   button.disabled = true;
-  message.textContent = isEnglish ? "Checking your request..." : "ጥያቄዎን በማጣራት ላይ...";
+  message.textContent = isEnglish
+    ? "Checking your request..."
+    : "ጥያቄዎን በማጣራት ላይ...";
 
   try {
-    const response = await fetch("/api/track", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ reference_number: reference, tracking_code: trackingCode })
-    });
-    const data = await response.json();
-    if (!response.ok) throw new Error(data.error || "Unable to check request.");
+    const { data, error } = await supabaseClient.rpc(
+      "track_translation_request",
+      {
+        p_reference_number: reference,
+        p_tracking_code: trackingCode
+      }
+    );
+
+    if (error) throw error;
 
     if (!data || data.length === 0) {
       message.textContent = isEnglish
@@ -449,23 +516,35 @@ async function checkRequest() {
       return;
     }
 
-    const request = Array.isArray(data) ? data[0] : data;
-    let result = (isEnglish ? "Request status: " : "የጥያቄው ሁኔታ: ") + request.request_status;
+    const request = data[0];
+
+    let result = isEnglish
+      ? "Request status: " + request.request_status
+      : "የጥያቄው ሁኔታ: " + request.request_status;
+
     if (request.translated_text) {
-      result += (isEnglish ? "\n\nTranslation:\n" : "\n\nትርጉም:\n") + request.translated_text;
+      result += isEnglish
+        ? "\n\nTranslation:\n" + request.translated_text
+        : "\n\nትርጉም:\n" + request.translated_text;
     } else {
-      result += isEnglish ? "\n\nYour translation is not ready yet." : "\n\nትርጉምዎ ገና አልተዘጋጀም።";
+      result += isEnglish
+        ? "\n\nYour translation is not ready yet."
+        : "\n\nትርጉምዎ ገና አልተዘጋጀም።";
     }
+
     message.textContent = result;
+
   } catch (error) {
-    message.textContent = error.message || (isEnglish
+    console.error("Tracking error:", error);
+
+    message.textContent = isEnglish
       ? "Unable to check your request. Please try again."
-      : "ጥያቄዎን ማጣራት አልተቻለም።");
+      : "ጥያቄዎን ማጣራት አልተቻለም። እባክዎ እንደገና ይሞክሩ።";
+
   } finally {
     button.disabled = false;
   }
 }
-
 function adminNotice(event) {
   event.preventDefault();
   alert(currentLanguage === "en"
@@ -475,6 +554,16 @@ function adminNotice(event) {
 
 </script>
 
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+const SUPABASE_URL = "https://zyuzorstjhsmvnbaxjld.supabase.co";
+const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_h43RTeIwK9lLCBHx4HbrOw_Ri4ryC0K";
+
+const supabaseClient = window.supabase.createClient(
+  SUPABASE_URL,
+  SUPABASE_PUBLISHABLE_KEY
+);
+</script>
 
 </body>
 </html>
