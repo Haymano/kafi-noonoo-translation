@@ -30,22 +30,6 @@ function isSameOrigin(request) {
   return !origin || origin === new URL(request.url).origin;
 }
 
-async function verifyTurnstile(token, secret, ip) {
-  if (!token) return false;
-  const body = new FormData();
-  body.append("secret", secret);
-  body.append("response", token);
-  if (ip) body.append("remoteip", ip);
-
-  const response = await fetch(
-    "https://challenges.cloudflare.com/turnstile/v0/siteverify",
-    { method: "POST", body }
-  );
-  if (!response.ok) return false;
-  const result = await response.json();
-  return result.success === true;
-}
-
 function supabaseHeaders(secret, extra = {}) {
   return {
     "apikey": secret,
@@ -56,19 +40,11 @@ function supabaseHeaders(secret, extra = {}) {
 
 async function submitRequest(request, env) {
   if (!isSameOrigin(request)) return json({ error: "Forbidden origin." }, 403);
-  if (!env.SUPABASE_SECRET_KEY || !env.TURNSTILE_SECRET_KEY) {
+  if (!env.SUPABASE_SECRET_KEY) {
     return json({ error: "The service is not fully configured." }, 503);
   }
 
   const form = await request.formData();
-  const token = String(form.get("turnstile_token") || "");
-  const verified = await verifyTurnstile(
-    token,
-    env.TURNSTILE_SECRET_KEY,
-    request.headers.get("CF-Connecting-IP")
-  );
-  if (!verified) return json({ error: "Security verification failed. Please try again." }, 400);
-
   const name = String(form.get("customer_name") || "").trim();
   const contact = String(form.get("customer_contact") || "").trim();
   const direction = String(form.get("language_direction") || "");
