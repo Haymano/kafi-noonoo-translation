@@ -328,7 +328,6 @@ footer a { color: var(--blue); text-decoration: none; }
     accept=".pdf,.jpg,.jpeg,.png,.webp,.txt"
   >
 
-  <div class="cf-turnstile" data-sitekey="0x4AAAAAAHLJDH6CKu2tjRjk"></div>
 
   <button class="button blue" type="submit"
     data-en="SUBMIT REQUEST"
@@ -388,17 +387,11 @@ async function submitTranslation(event) {
   submitButton.textContent = isEnglish ? "Submitting..." : "በማቅረብ ላይ...";
 
   try {
-    const token = window.turnstile ? window.turnstile.getResponse() : "";
-    if (!token) throw new Error(isEnglish
-      ? "Please complete the security check."
-      : "እባክዎ የደህንነት ማረጋገጫውን ያጠናቅቁ።");
-
     const formData = new FormData();
     formData.append("customer_name", name);
     formData.append("customer_contact", contact);
     formData.append("language_direction", direction);
     formData.append("source_text", sourceText);
-    formData.append("turnstile_token", token);
     if (file) formData.append("source_file", file);
 
     const response = await fetch("/api/submit", { method: "POST", body: formData });
@@ -414,11 +407,9 @@ async function submitTranslation(event) {
     );
 
     document.getElementById("translationForm").reset();
-    if (window.turnstile) window.turnstile.reset();
     closeRequest();
   } catch (error) {
     alert(error.message || (isEnglish ? "Submission failed. Please try again." : "ጥያቄውን ማቅረብ አልተሳካም።"));
-    if (window.turnstile) window.turnstile.reset();
   } finally {
     submitButton.disabled = false;
     submitButton.textContent = isEnglish ? "SUBMIT REQUEST" : "ጥያቄዎን ያቅርቡ";
@@ -484,7 +475,6 @@ function adminNotice(event) {
 
 </script>
 
-<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
 
 </body>
 </html>
