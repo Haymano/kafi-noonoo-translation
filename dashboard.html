@@ -289,7 +289,8 @@ async function loadRequests() {
   if(receiptError){console.error(receiptError);dashboardMessage.textContent="Requests loaded, but receipt submissions could not be loaded.";return;}
   const receiptsByRequest={};
   (receiptRows||[]).forEach(r=>{const k=String(r.request_id);(receiptsByRequest[k] ||= []).push(r);});
-\n  const paymentsByRequest = {};
+
+  const paymentsByRequest = {};
   (paymentRows || []).forEach(payment => {
     const key = String(payment.request_id);
     if (!paymentsByRequest[key]) paymentsByRequest[key] = [];
@@ -548,7 +549,8 @@ async function loadRequests() {
       }
     });
     card.appendChild(receiptPanel);
-\n    const statusLabel = document.createElement("label");
+
+    const statusLabel = document.createElement("label");
     statusLabel.className = "field-label";
     statusLabel.textContent = "Request Status";
     card.appendChild(statusLabel);
