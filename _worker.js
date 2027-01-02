@@ -252,35 +252,18 @@ async function cleanupExpiredContent(env) {
         continue;
       }
 
-      const objectInfoResponse = await fetch(
-        `${SUPABASE_URL}/storage/v1/object/info/${BUCKET}/${encodeURIComponent(item.object_path)}`,
-        { method: "HEAD", headers: supabaseHeaders(env.SUPABASE_SECRET_KEY) }
+      const storageResponse = await fetch(
+        `${SUPABASE_URL}/storage/v1/object/${BUCKET}`,
+        {
+          method: "DELETE",
+          headers: supabaseHeaders(env.SUPABASE_SECRET_KEY, {
+            "Content-Type": "application/json"
+          }),
+          body: JSON.stringify({ prefixes: [item.object_path] })
+        }
       );
 
-      let alreadyAbsent = false;
-      if (objectInfoResponse.status === 404) {
-        alreadyAbsent = true;
-      } else if (!objectInfoResponse.ok) {
-        console.error("Retention object verification failed for queue item", item.id, "with status", objectInfoResponse.status);
-        await recordRetentionQueueFailure(env, item.id, "Storage object verification failed; will retry.");
-        continue;
-      }
-
-      let storageResponse = null;
-      if (!alreadyAbsent) {
-        storageResponse = await fetch(
-          `${SUPABASE_URL}/storage/v1/object/${BUCKET}`,
-          {
-            method: "DELETE",
-            headers: supabaseHeaders(env.SUPABASE_SECRET_KEY, {
-              "Content-Type": "application/json"
-            }),
-            body: JSON.stringify({ prefixes: [item.object_path] })
-          }
-        );
-      }
-
-      if (storageResponse && !storageResponse.ok) {
+      if (!storageResponse.ok) {
         console.error("Retention storage deletion failed for queue item", item.id, "with status", storageResponse.status);
         await recordRetentionQueueFailure(env, item.id, "Storage deletion failed; will retry.");
         continue;
