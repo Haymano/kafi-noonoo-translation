@@ -40,7 +40,7 @@ function supabaseHeaders(secret, extra = {}) {
 
 function isSafeRetentionObjectPath(path) {
   return typeof path === "string" &&
-    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\.(pdf|jpg|png|webp|txt)$/i.test(path);
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(pdf|jpg|png|webp|txt)$/i.test(path);
 }
 
 async function submitRequest(request, env) {
