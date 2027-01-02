@@ -213,7 +213,7 @@ async function cleanupExpiredContent(env) {
   const queueQuery = new URLSearchParams({
     select: "id,request_id,object_path",
     deleted_at: "is.null",
-    order: "created_at.asc",
+    order: "last_attempt_at.asc.nullsfirst,created_at.asc",
     limit: "100"
   });
   const queueResponse = await fetch(
@@ -235,7 +235,7 @@ async function cleanupExpiredContent(env) {
           {
             method: "PATCH",
             headers: supabaseHeaders(env.SUPABASE_SECRET_KEY, { "Content-Type": "application/json" }),
-            body: JSON.stringify({ last_error: "Invalid object path; manual review required." })
+            body: JSON.stringify({ last_error: "Invalid object path; manual review required.", last_attempt_at: new Date().toISOString() })
           }
         );
         continue;
@@ -263,7 +263,7 @@ async function cleanupExpiredContent(env) {
         storageResponse = await fetch(
           `${SUPABASE_URL}/storage/v1/object/${BUCKET}`,
           {
-            method: "POST",
+            method: "DELETE",
             headers: supabaseHeaders(env.SUPABASE_SECRET_KEY, {
               "Content-Type": "application/json"
             }),
@@ -279,7 +279,7 @@ async function cleanupExpiredContent(env) {
           {
             method: "PATCH",
             headers: supabaseHeaders(env.SUPABASE_SECRET_KEY, { "Content-Type": "application/json" }),
-            body: JSON.stringify({ last_error: "Storage deletion failed; will retry." })
+            body: JSON.stringify({ last_error: "Storage deletion failed; will retry.", last_attempt_at: new Date().toISOString() })
           }
         );
         continue;
@@ -299,7 +299,9 @@ async function cleanupExpiredContent(env) {
           }),
           body: JSON.stringify({
             deleted_at: new Date().toISOString(),
-            last_error: null
+            object_path: null,
+            last_error: null,
+            last_attempt_at: new Date().toISOString()
           })
         }
       );
