@@ -281,7 +281,15 @@ async function loadRequests() {
     return;
   }
 
-  const paymentsByRequest = {};
+
+  const { data: receiptRows, error: receiptError } = await supabaseClient
+    .from("translation_receipts")
+    .select("id,request_id,receipt_path,payment_method,claimed_amount,receipt_status,customer_transaction_reference,review_note,created_at")
+    .order("created_at",{ascending:false});
+  if(receiptError){console.error(receiptError);dashboardMessage.textContent="Requests loaded, but receipt submissions could not be loaded.";return;}
+  const receiptsByRequest={};
+  (receiptRows||[]).forEach(r=>{const k=String(r.request_id);(receiptsByRequest[k] ||= []).push(r);});
+\n  const paymentsByRequest = {};
   (paymentRows || []).forEach(payment => {
     const key = String(payment.request_id);
     if (!paymentsByRequest[key]) paymentsByRequest[key] = [];
@@ -522,7 +530,25 @@ async function loadRequests() {
     });
     card.appendChild(paymentPanel);
 
-    const statusLabel = document.createElement("label");
+
+    const receiptPanel=document.createElement("div");receiptPanel.className="payment-panel";
+    const receiptHeading=document.createElement("h4");receiptHeading.textContent="Customer receipt submissions";receiptPanel.appendChild(receiptHeading);
+    const receipts=receiptsByRequest[String(request.id)]||[];
+    if(!receipts.length){const emptyReceipt=document.createElement("p");emptyReceipt.className="message";emptyReceipt.textContent="No customer receipts submitted.";receiptPanel.appendChild(emptyReceipt);}
+    receipts.forEach(receipt=>{
+      const item=document.createElement("div");item.className="payment-record";
+      item.textContent=receipt.payment_method+" — claimed "+Number(receipt.claimed_amount).toFixed(2)+" ETB — "+receipt.receipt_status+(receipt.customer_transaction_reference?" — Ref: "+receipt.customer_transaction_reference:"")+(receipt.review_note?" — Note: "+receipt.review_note:"");
+      receiptPanel.appendChild(item);
+      const open=document.createElement("button");open.textContent="VIEW RECEIPT";open.addEventListener("click",async()=>{try{const {data,error}=await supabaseClient.storage.from("payment-receipts").createSignedUrl(receipt.receipt_path,60);if(error)throw error;window.open(data.signedUrl,"_blank","noopener");}catch(e){alert("Could not open receipt.");}});receiptPanel.appendChild(open);
+      if(receipt.receipt_status==="pending"){
+        const actual=document.createElement("input");actual.type="number";actual.min="0.01";actual.step="0.01";actual.value=Number(receipt.claimed_amount).toFixed(2);actual.placeholder="Verified amount (ETB)";receiptPanel.appendChild(actual);
+        const reason=document.createElement("input");reason.type="text";reason.maxLength=1000;reason.placeholder="Transaction reference / admin note";receiptPanel.appendChild(reason);
+        const approve=document.createElement("button");approve.textContent="APPROVE RECEIPT";approve.addEventListener("click",async()=>{if(!confirm("Verify the transfer and record this payment?"))return;approve.disabled=true;try{const {error}=await supabaseClient.rpc("approve_translation_receipt",{p_receipt_id:receipt.id,p_amount:Number(actual.value),p_transaction_reference:receipt.customer_transaction_reference||null,p_admin_note:reason.value||null});if(error)throw error;alert("Receipt approved and payment recorded.");await loadRequests();}catch(e){alert(e.message||"Could not approve receipt.");approve.disabled=false;}});receiptPanel.appendChild(approve);
+        const reject=document.createElement("button");reject.textContent="REJECT RECEIPT";reject.style.marginLeft="8px";reject.addEventListener("click",async()=>{const why=prompt("Enter the reason for rejection (required):");if(!why)return;reject.disabled=true;try{const {error}=await supabaseClient.rpc("reject_translation_receipt",{p_receipt_id:receipt.id,p_reason:why});if(error)throw error;alert("Receipt rejected. Customer can submit another receipt.");await loadRequests();}catch(e){alert(e.message||"Could not reject receipt.");reject.disabled=false;}});receiptPanel.appendChild(reject);
+      }
+    });
+    card.appendChild(receiptPanel);
+\n    const statusLabel = document.createElement("label");
     statusLabel.className = "field-label";
     statusLabel.textContent = "Request Status";
     card.appendChild(statusLabel);
