@@ -221,12 +221,16 @@ async function cleanupExpiredContent(env) {
         }
       }
 
-      const updateQuery = new URLSearchParams({
+      const updateFilters = {
         id: "eq." + candidate.id,
         status: "eq.Completed",
         delivered_at: "lt." + cutoff,
         content_deleted_at: "is.null"
-      });
+      };
+      updateFilters.source_file_path = candidate.source_file_path === null
+        ? "is.null"
+        : "eq." + candidate.source_file_path;
+      const updateQuery = new URLSearchParams(updateFilters);
 
       const updateResponse = await fetch(
         `${SUPABASE_URL}/rest/v1/translation_requests?${updateQuery.toString()}`,
