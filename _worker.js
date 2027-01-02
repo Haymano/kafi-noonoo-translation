@@ -254,7 +254,7 @@ async function cleanupExpiredContent(env) {
 
       const objectInfoResponse = await fetch(
         `${SUPABASE_URL}/storage/v1/object/info/${BUCKET}/${encodeURIComponent(item.object_path)}`,
-        { method: "HEAD", headers: supabaseHeaders(env.SUPABASE_SECRET_KEY) }
+        { method: "GET", headers: supabaseHeaders(env.SUPABASE_SECRET_KEY) }
       );
 
       let alreadyAbsent = false;
