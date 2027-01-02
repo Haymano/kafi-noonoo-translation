@@ -35,6 +35,7 @@ AS $function$
 DECLARE
   v_record record;
   v_count integer := 0;
+  v_invalid_count integer := 0;
 BEGIN
   IF p_batch_size IS NULL OR p_batch_size < 1 OR p_batch_size > 500 THEN
     RAISE EXCEPTION 'Batch size must be between 1 and 500';
@@ -47,6 +48,308 @@ BEGIN
       AND tr.delivered_at IS NOT NULL
       AND tr.delivered_at <= now() - interval '90 days'
       AND tr.content_deleted_at IS NULL
+      AND (
+        tr.source_file_path IS NULL
+        OR tr.source_file_path ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\.(pdf|jpg|png|webp|txt)
+
+  SELECT count(*)::integer INTO v_invalid_count
+  FROM public.translation_requests tr
+  WHERE tr.status = 'Completed'
+    AND tr.delivered_at IS NOT NULL
+    AND tr.delivered_at <= now() - interval '90 days'
+    AND tr.content_deleted_at IS NULL
+    AND tr.source_file_path IS NOT NULL
+    AND tr.source_file_path !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\.(pdf|jpg|png|webp|txt)
+END;
+$function$;
+
+REVOKE ALL ON FUNCTION public.prepare_expired_translation_content(integer) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.prepare_expired_translation_content(integer) TO service_role;
+
+CREATE OR REPLACE FUNCTION public.track_translation_request(
+    p_reference_number text,
+    p_tracking_code text
+)
+RETURNS TABLE(
+    request_status text,
+    translated_text text
+)
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path TO ''
+AS $function$
+DECLARE
+    v_request_id bigint;
+    v_status text;
+    v_translation text;
+    v_quoted_amount numeric;
+    v_net_paid numeric;
+    v_content_deleted_at timestamptz;
+BEGIN
+    SELECT
+        tr.id,
+        tr.status,
+        tr.translated_text,
+        tr.quoted_amount,
+        tr.content_deleted_at
+    INTO
+        v_request_id,
+        v_status,
+        v_translation,
+        v_quoted_amount,
+        v_content_deleted_at
+    FROM public.translation_requests tr
+    WHERE tr.reference_number = upper(trim(p_reference_number))
+      AND tr.tracking_code = upper(trim(p_tracking_code))
+    LIMIT 1
+    FOR UPDATE;
+
+    IF NOT FOUND THEN
+        RETURN;
+    END IF;
+
+    request_status := v_status;
+    translated_text := NULL;
+
+    IF v_content_deleted_at IS NOT NULL THEN
+        request_status := 'Content deleted under 90-day retention policy';
+        RETURN NEXT;
+        RETURN;
+    END IF;
+
+    SELECT COALESCE(SUM(
+        CASE
+            WHEN tp.transaction_type = 'payment' THEN tp.amount
+            WHEN tp.transaction_type = 'refund' THEN -tp.amount
+            ELSE 0
+        END
+    ), 0)
+    INTO v_net_paid
+    FROM public.translation_payments tp
+    WHERE tp.request_id = v_request_id;
+
+    IF v_status = 'Completed'
+       AND v_translation IS NOT NULL
+       AND v_quoted_amount IS NOT NULL
+       AND v_quoted_amount > 0
+       AND v_net_paid >= v_quoted_amount
+    THEN
+        UPDATE public.translation_requests
+        SET delivered_at = COALESCE(delivered_at, now())
+        WHERE id = v_request_id;
+
+        translated_text := v_translation;
+    END IF;
+
+    RETURN NEXT;
+END;
+$function$;
+
+      )
+    ORDER BY tr.delivered_at ASC, tr.id ASC
+    LIMIT p_batch_size
+    FOR UPDATE SKIP LOCKED
+  LOOP
+    IF v_record.source_file_path IS NOT NULL THEN
+      INSERT INTO public.translation_storage_deletion_queue (request_id, object_path)
+      VALUES (v_record.id, v_record.source_file_path)
+      ON CONFLICT (request_id) DO NOTHING;
+    END IF;
+
+    UPDATE public.translation_requests
+    SET source_text = NULL,
+        translated_text = NULL,
+        source_file_path = NULL,
+        content_deleted_at = now()
+    WHERE id = v_record.id
+      AND content_deleted_at IS NULL;
+
+    IF FOUND THEN
+      v_count := v_count + 1;
+    END IF;
+  END LOOP;
+
+  RETURN QUERY SELECT v_count;
+END;
+$function$;
+
+REVOKE ALL ON FUNCTION public.prepare_expired_translation_content(integer) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.prepare_expired_translation_content(integer) TO service_role;
+
+CREATE OR REPLACE FUNCTION public.track_translation_request(
+    p_reference_number text,
+    p_tracking_code text
+)
+RETURNS TABLE(
+    request_status text,
+    translated_text text
+)
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path TO ''
+AS $function$
+DECLARE
+    v_request_id bigint;
+    v_status text;
+    v_translation text;
+    v_quoted_amount numeric;
+    v_net_paid numeric;
+    v_content_deleted_at timestamptz;
+BEGIN
+    SELECT
+        tr.id,
+        tr.status,
+        tr.translated_text,
+        tr.quoted_amount,
+        tr.content_deleted_at
+    INTO
+        v_request_id,
+        v_status,
+        v_translation,
+        v_quoted_amount,
+        v_content_deleted_at
+    FROM public.translation_requests tr
+    WHERE tr.reference_number = upper(trim(p_reference_number))
+      AND tr.tracking_code = upper(trim(p_tracking_code))
+    LIMIT 1
+    FOR UPDATE;
+
+    IF NOT FOUND THEN
+        RETURN;
+    END IF;
+
+    request_status := v_status;
+    translated_text := NULL;
+
+    IF v_content_deleted_at IS NOT NULL THEN
+        request_status := 'Content deleted under 90-day retention policy';
+        RETURN NEXT;
+        RETURN;
+    END IF;
+
+    SELECT COALESCE(SUM(
+        CASE
+            WHEN tp.transaction_type = 'payment' THEN tp.amount
+            WHEN tp.transaction_type = 'refund' THEN -tp.amount
+            ELSE 0
+        END
+    ), 0)
+    INTO v_net_paid
+    FROM public.translation_payments tp
+    WHERE tp.request_id = v_request_id;
+
+    IF v_status = 'Completed'
+       AND v_translation IS NOT NULL
+       AND v_quoted_amount IS NOT NULL
+       AND v_quoted_amount > 0
+       AND v_net_paid >= v_quoted_amount
+    THEN
+        UPDATE public.translation_requests
+        SET delivered_at = COALESCE(delivered_at, now())
+        WHERE id = v_request_id;
+
+        translated_text := v_translation;
+    END IF;
+
+    RETURN NEXT;
+END;
+$function$;
+;
+
+  IF v_invalid_count > 0 THEN
+    RAISE WARNING '% expired records have invalid file paths and were skipped for manual review', v_invalid_count;
+  END IF;
+
+  RETURN QUERY SELECT v_count;
+END;
+$function$;
+
+REVOKE ALL ON FUNCTION public.prepare_expired_translation_content(integer) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.prepare_expired_translation_content(integer) TO service_role;
+
+CREATE OR REPLACE FUNCTION public.track_translation_request(
+    p_reference_number text,
+    p_tracking_code text
+)
+RETURNS TABLE(
+    request_status text,
+    translated_text text
+)
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path TO ''
+AS $function$
+DECLARE
+    v_request_id bigint;
+    v_status text;
+    v_translation text;
+    v_quoted_amount numeric;
+    v_net_paid numeric;
+    v_content_deleted_at timestamptz;
+BEGIN
+    SELECT
+        tr.id,
+        tr.status,
+        tr.translated_text,
+        tr.quoted_amount,
+        tr.content_deleted_at
+    INTO
+        v_request_id,
+        v_status,
+        v_translation,
+        v_quoted_amount,
+        v_content_deleted_at
+    FROM public.translation_requests tr
+    WHERE tr.reference_number = upper(trim(p_reference_number))
+      AND tr.tracking_code = upper(trim(p_tracking_code))
+    LIMIT 1
+    FOR UPDATE;
+
+    IF NOT FOUND THEN
+        RETURN;
+    END IF;
+
+    request_status := v_status;
+    translated_text := NULL;
+
+    IF v_content_deleted_at IS NOT NULL THEN
+        request_status := 'Content deleted under 90-day retention policy';
+        RETURN NEXT;
+        RETURN;
+    END IF;
+
+    SELECT COALESCE(SUM(
+        CASE
+            WHEN tp.transaction_type = 'payment' THEN tp.amount
+            WHEN tp.transaction_type = 'refund' THEN -tp.amount
+            ELSE 0
+        END
+    ), 0)
+    INTO v_net_paid
+    FROM public.translation_payments tp
+    WHERE tp.request_id = v_request_id;
+
+    IF v_status = 'Completed'
+       AND v_translation IS NOT NULL
+       AND v_quoted_amount IS NOT NULL
+       AND v_quoted_amount > 0
+       AND v_net_paid >= v_quoted_amount
+    THEN
+        UPDATE public.translation_requests
+        SET delivered_at = COALESCE(delivered_at, now())
+        WHERE id = v_request_id;
+
+        translated_text := v_translation;
+    END IF;
+
+    RETURN NEXT;
+END;
+$function$;
+
+      )
     ORDER BY tr.delivered_at ASC, tr.id ASC
     LIMIT p_batch_size
     FOR UPDATE SKIP LOCKED
