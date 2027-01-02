@@ -350,7 +350,7 @@ let currentLanguage = "en";
 
 function countSourceWords(text) {
   const trimmed = (text || "").trim();
-  return trimmed ? trimmed.split(/\\s+/u).length : 0;
+  return trimmed ? trimmed.split(/\s+/u).length : 0;
 }
 
 function updateSourceWordCount() {
