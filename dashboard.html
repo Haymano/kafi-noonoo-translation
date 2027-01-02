@@ -436,7 +436,7 @@ async function loadRequests() {
       if (isRefund && amount > netPaid) {
         alert("The refund cannot exceed the net amount received."); return;
       }
-      if (!isRefund && quote !== null && amount > Math.max(0, quote - netPaid)) {
+      if (!isRefund && quoteValue !== null && amount > Math.max(0, quoteValue - netPaid)) {
         alert("This payment exceeds the outstanding quotation balance."); return;
       }
 
@@ -518,6 +518,11 @@ async function loadRequests() {
     saveButton.textContent = "SAVE CHANGES";
 
     saveButton.addEventListener("click", async () => {
+      const enteredQuote = quoteInput.value.trim() === "" ? null : Number(quoteInput.value);
+      if (quoteInput.value.trim() !== "" && (!Number.isFinite(enteredQuote) || enteredQuote <= 0)) {
+        alert("Enter a valid quotation amount greater than zero.");
+        return;
+      }
       saveButton.disabled = true;
       saveButton.textContent = "SAVING...";
 
@@ -528,7 +533,7 @@ async function loadRequests() {
             status: statusSelect.value,
             translated_text: translationInput.value,
             admin_notes: notesInput.value,
-            quoted_amount: quoteInput.value.trim() === "" ? null : Number(quoteInput.value)
+            quoted_amount: enteredQuote
           })
           .eq("id", request.id);
 
