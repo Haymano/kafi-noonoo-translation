@@ -14,10 +14,11 @@
       "enabled": false,
       "head_sampling_rate": 1,
       "persist": true
-    },
-    "issue_detection": {
-      "enabled": false
     }
+  },
+  "previews": {},
+  "triggers": {
+    "crons": ["0 2 * * *"]
   },
   "assets": {
     "directory": ".",
