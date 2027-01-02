@@ -241,24 +241,38 @@ async function cleanupExpiredContent(env) {
         continue;
       }
 
-      const storageResponse = await fetch(
-        `${SUPABASE_URL}/storage/v1/object/${BUCKET}`,
-        {
-          method: "DELETE",
-          headers: supabaseHeaders(env.SUPABASE_SECRET_KEY, {
-            "Content-Type": "application/json"
-          }),
-          body: JSON.stringify({ prefixes: [item.object_path] })
-        }
+      const objectInfoResponse = await fetch(
+        `${SUPABASE_URL}/storage/v1/object/info/${BUCKET}/${encodeURIComponent(item.object_path)}`,
+        { headers: supabaseHeaders(env.SUPABASE_SECRET_KEY) }
       );
 
       let alreadyAbsent = false;
-      if (storageResponse.status === 404) {
-        let storageError = {};
-        try { storageError = await storageResponse.json(); } catch {}
-        alreadyAbsent = storageError.code === "NoSuchKey";
+      if (objectInfoResponse.status === 404) {
+        let infoError = {};
+        try { infoError = await objectInfoResponse.json(); } catch {}
+        alreadyAbsent = infoError.statusCode === "404" ||
+          infoError.error === "Not Found" ||
+          infoError.message === "Object not found";
+      } else if (!objectInfoResponse.ok) {
+        console.error("Retention object verification failed for queue item", item.id, "with status", objectInfoResponse.status);
+        continue;
       }
-      if (!storageResponse.ok && !alreadyAbsent) {
+
+      let storageResponse = null;
+      if (!alreadyAbsent) {
+        storageResponse = await fetch(
+          `${SUPABASE_URL}/storage/v1/object/${BUCKET}`,
+          {
+            method: "POST",
+            headers: supabaseHeaders(env.SUPABASE_SECRET_KEY, {
+              "Content-Type": "application/json"
+            }),
+            body: JSON.stringify({ prefixes: [item.object_path] })
+          }
+        );
+      }
+
+      if (storageResponse && !storageResponse.ok) {
         console.error("Retention storage deletion failed for queue item", item.id, "with status", storageResponse.status);
         await fetch(
           `${SUPABASE_URL}/rest/v1/translation_storage_deletion_queue?id=eq.${item.id}&deleted_at=is.null`,
