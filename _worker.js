@@ -43,6 +43,25 @@ function isSafeRetentionObjectPath(path) {
     /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(pdf|jpg|png|webp|txt)$/i.test(path);
 }
 
+async function recordRetentionQueueFailure(env, itemId, message) {
+  const response = await fetch(
+    `${SUPABASE_URL}/rest/v1/translation_storage_deletion_queue?id=eq.${itemId}&deleted_at=is.null`,
+    {
+      method: "PATCH",
+      headers: supabaseHeaders(env.SUPABASE_SECRET_KEY, {
+        "Content-Type": "application/json"
+      }),
+      body: JSON.stringify({
+        last_error: message,
+        last_attempt_at: new Date().toISOString()
+      })
+    }
+  );
+  if (!response.ok) {
+    console.error("Could not record retention retry for queue item", itemId, "with status", response.status);
+  }
+}
+
 async function submitRequest(request, env) {
   if (!isSameOrigin(request)) return json({ error: "Forbidden origin." }, 403);
   if (!env.SUPABASE_SECRET_KEY) {
@@ -194,7 +213,6 @@ async function cleanupExpiredContent(env) {
       select: "id",
       status: "eq.Completed",
       delivered_at: "lt." + cutoff,
-      content_deleted_at: "is.null",
       limit: "100"
     });
     const dryRunResponse = await fetch(
@@ -230,14 +248,7 @@ async function cleanupExpiredContent(env) {
     try {
       if (!isSafeRetentionObjectPath(item.object_path)) {
         console.error("Retention queue item has an invalid object path; manual review required:", item.id);
-        await fetch(
-          `${SUPABASE_URL}/rest/v1/translation_storage_deletion_queue?id=eq.${item.id}&deleted_at=is.null`,
-          {
-            method: "PATCH",
-            headers: supabaseHeaders(env.SUPABASE_SECRET_KEY, { "Content-Type": "application/json" }),
-            body: JSON.stringify({ last_error: "Invalid object path; manual review required.", last_attempt_at: new Date().toISOString() })
-          }
-        );
+        await recordRetentionQueueFailure(env, item.id, "Invalid object path; manual review required.");
         continue;
       }
 
@@ -255,6 +266,7 @@ async function cleanupExpiredContent(env) {
           infoError.message === "Object not found";
       } else if (!objectInfoResponse.ok) {
         console.error("Retention object verification failed for queue item", item.id, "with status", objectInfoResponse.status);
+        await recordRetentionQueueFailure(env, item.id, "Storage object verification failed; will retry.");
         continue;
       }
 
@@ -274,14 +286,7 @@ async function cleanupExpiredContent(env) {
 
       if (storageResponse && !storageResponse.ok) {
         console.error("Retention storage deletion failed for queue item", item.id, "with status", storageResponse.status);
-        await fetch(
-          `${SUPABASE_URL}/rest/v1/translation_storage_deletion_queue?id=eq.${item.id}&deleted_at=is.null`,
-          {
-            method: "PATCH",
-            headers: supabaseHeaders(env.SUPABASE_SECRET_KEY, { "Content-Type": "application/json" }),
-            body: JSON.stringify({ last_error: "Storage deletion failed; will retry.", last_attempt_at: new Date().toISOString() })
-          }
-        );
+        await recordRetentionQueueFailure(env, item.id, "Storage deletion failed; will retry.");
         continue;
       }
 
@@ -312,6 +317,7 @@ async function cleanupExpiredContent(env) {
       console.log("Retention storage deletion completed for queue item", item.id);
     } catch (error) {
       console.error("Retention queue item failed", item.id, error?.message || "unknown error");
+      await recordRetentionQueueFailure(env, item.id, "Unexpected error while deleting storage object; will retry.");
     }
   }
 }
