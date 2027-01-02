@@ -252,21 +252,48 @@ async function cleanupExpiredContent(env) {
         continue;
       }
 
-      const storageResponse = await fetch(
-        `${SUPABASE_URL}/storage/v1/object/${BUCKET}`,
+      const listResponse = await fetch(
+        `${SUPABASE_URL}/storage/v1/object/list/${BUCKET}`,
         {
-          method: "DELETE",
+          method: "POST",
           headers: supabaseHeaders(env.SUPABASE_SECRET_KEY, {
             "Content-Type": "application/json"
           }),
-          body: JSON.stringify({ prefixes: [item.object_path] })
+          body: JSON.stringify({
+            prefix: item.object_path,
+            limit: 100,
+            offset: 0
+          })
         }
       );
 
-      if (!storageResponse.ok) {
-        console.error("Retention storage deletion failed for queue item", item.id, "with status", storageResponse.status);
-        await recordRetentionQueueFailure(env, item.id, "Storage deletion failed; will retry.");
+      if (!listResponse.ok) {
+        console.error("Retention object lookup failed for queue item", item.id, "with status", listResponse.status);
+        await recordRetentionQueueFailure(env, item.id, "Storage lookup failed; will retry.");
         continue;
+      }
+
+      const listedObjects = await listResponse.json();
+      const objectExists = Array.isArray(listedObjects) &&
+        listedObjects.some(object => object.name === item.object_path);
+
+      if (objectExists) {
+        const storageResponse = await fetch(
+          `${SUPABASE_URL}/storage/v1/object/${BUCKET}`,
+          {
+            method: "DELETE",
+            headers: supabaseHeaders(env.SUPABASE_SECRET_KEY, {
+              "Content-Type": "application/json"
+            }),
+            body: JSON.stringify({ prefixes: [item.object_path] })
+          }
+        );
+
+        if (!storageResponse.ok) {
+          console.error("Retention storage deletion failed for queue item", item.id, "with status", storageResponse.status);
+          await recordRetentionQueueFailure(env, item.id, "Storage deletion failed; will retry.");
+          continue;
+        }
       }
 
       const markQuery = new URLSearchParams({
