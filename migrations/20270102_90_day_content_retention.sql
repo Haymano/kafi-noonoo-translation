@@ -69,11 +69,6 @@ BEGIN
       AND tr.delivered_at IS NOT NULL
       AND tr.delivered_at <= now() - interval '90 days'
       AND tr.content_deleted_at IS NULL
-      AND (
-        tr.source_file_path IS NULL
-        OR tr.source_file_path ~*
-          '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(pdf|jpg|png|webp|txt)$'
-      )
     ORDER BY tr.delivered_at ASC, tr.id ASC
     LIMIT p_batch_size
     FOR UPDATE SKIP LOCKED
