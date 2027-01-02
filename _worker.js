@@ -254,16 +254,12 @@ async function cleanupExpiredContent(env) {
 
       const objectInfoResponse = await fetch(
         `${SUPABASE_URL}/storage/v1/object/info/${BUCKET}/${encodeURIComponent(item.object_path)}`,
-        { headers: supabaseHeaders(env.SUPABASE_SECRET_KEY) }
+        { method: "HEAD", headers: supabaseHeaders(env.SUPABASE_SECRET_KEY) }
       );
 
       let alreadyAbsent = false;
       if (objectInfoResponse.status === 404) {
-        let infoError = {};
-        try { infoError = await objectInfoResponse.json(); } catch {}
-        alreadyAbsent = infoError.statusCode === "404" ||
-          infoError.error === "Not Found" ||
-          infoError.message === "Object not found";
+        alreadyAbsent = true;
       } else if (!objectInfoResponse.ok) {
         console.error("Retention object verification failed for queue item", item.id, "with status", objectInfoResponse.status);
         await recordRetentionQueueFailure(env, item.id, "Storage object verification failed; will retry.");
