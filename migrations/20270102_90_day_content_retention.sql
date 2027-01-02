@@ -126,6 +126,7 @@ DECLARE
   v_quoted_amount numeric;
   v_net_paid numeric;
   v_content_deleted_at timestamptz;
+  v_storage_deletion_pending boolean := false;
 BEGIN
   SELECT
     tr.id,
@@ -153,7 +154,20 @@ BEGIN
   translated_text := NULL;
 
   IF v_content_deleted_at IS NOT NULL THEN
-    request_status := 'Content deleted under 90-day retention policy';
+    SELECT EXISTS (
+      SELECT 1
+      FROM public.translation_storage_deletion_queue q
+      WHERE q.request_id = v_request_id
+        AND q.deleted_at IS NULL
+        AND q.object_path IS NOT NULL
+    )
+    INTO v_storage_deletion_pending;
+
+    IF v_storage_deletion_pending THEN
+      request_status := 'Content expired; uploaded document removal pending';
+    ELSE
+      request_status := 'Content deleted under 90-day retention policy';
+    END IF;
     RETURN NEXT;
     RETURN;
   END IF;
