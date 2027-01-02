@@ -44,21 +44,25 @@ function isSafeRetentionObjectPath(path) {
 }
 
 async function recordRetentionQueueFailure(env, itemId, message) {
-  const response = await fetch(
-    `${SUPABASE_URL}/rest/v1/translation_storage_deletion_queue?id=eq.${itemId}&deleted_at=is.null`,
-    {
-      method: "PATCH",
-      headers: supabaseHeaders(env.SUPABASE_SECRET_KEY, {
-        "Content-Type": "application/json"
-      }),
-      body: JSON.stringify({
-        last_error: message,
-        last_attempt_at: new Date().toISOString()
-      })
+  try {
+    const response = await fetch(
+      `${SUPABASE_URL}/rest/v1/translation_storage_deletion_queue?id=eq.${itemId}&deleted_at=is.null`,
+      {
+        method: "PATCH",
+        headers: supabaseHeaders(env.SUPABASE_SECRET_KEY, {
+          "Content-Type": "application/json"
+        }),
+        body: JSON.stringify({
+          last_error: message,
+          last_attempt_at: new Date().toISOString()
+        })
+      }
+    );
+    if (!response.ok) {
+      console.error("Could not record retention retry for queue item", itemId, "with status", response.status);
     }
-  );
-  if (!response.ok) {
-    console.error("Could not record retention retry for queue item", itemId, "with status", response.status);
+  } catch (error) {
+    console.error("Could not record retention retry for queue item", itemId, error?.message || "unknown error");
   }
 }
 
