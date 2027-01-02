@@ -197,19 +197,20 @@ async function cleanupExpiredContent(env) {
   for (const candidate of candidates) {
     try {
       if (candidate.source_file_path) {
-        const safePath = String(candidate.source_file_path)
-          .split("/")
-          .map(segment => encodeURIComponent(segment))
-          .join("/");
         const storageResponse = await fetch(
-          `${SUPABASE_URL}/storage/v1/object/${BUCKET}/${safePath}`,
+          `${SUPABASE_URL}/storage/v1/object/${BUCKET}`,
           {
             method: "DELETE",
-            headers: supabaseHeaders(env.SUPABASE_SECRET_KEY)
+            headers: supabaseHeaders(env.SUPABASE_SECRET_KEY, {
+              "Content-Type": "application/json"
+            }),
+            body: JSON.stringify({
+              prefixes: [String(candidate.source_file_path)]
+            })
           }
         );
 
-        if (!storageResponse.ok && storageResponse.status !== 404) {
+        if (!storageResponse.ok) {
           console.error(
             "Retention storage deletion failed for request",
             candidate.id,
