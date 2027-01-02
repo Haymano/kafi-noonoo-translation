@@ -164,76 +164,87 @@ async function cleanupExpiredContent(env) {
     throw new Error("Retention cleanup is missing its Supabase service credential.");
   }
 
-  const cutoff = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000).toISOString();
-  const query = new URLSearchParams({
-    select: "id,source_file_path",
-    status: "eq.Completed",
-    delivered_at: "lt." + cutoff,
-    content_deleted_at: "is.null",
+  const enabled = env.RETENTION_DELETE_ENABLED === "true";
+  if (enabled) {
+    const prepareResponse = await fetch(
+      `${SUPABASE_URL}/rest/v1/rpc/prepare_expired_translation_content`,
+      {
+        method: "POST",
+        headers: supabaseHeaders(env.SUPABASE_SECRET_KEY, {
+          "Content-Type": "application/json"
+        }),
+        body: JSON.stringify({ p_batch_size: 100 })
+      }
+    );
+
+    if (!prepareResponse.ok) {
+      console.error("Retention preparation failed with status", prepareResponse.status);
+      throw new Error("Could not safely prepare expired translation content.");
+    }
+    const prepared = await prepareResponse.json();
+    console.log("Retention cleanup: content records prepared:", prepared?.[0]?.prepared_count ?? 0);
+  } else {
+    const cutoff = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000).toISOString();
+    const query = new URLSearchParams({
+      select: "id",
+      status: "eq.Completed",
+      delivered_at: "lt." + cutoff,
+      content_deleted_at: "is.null",
+      limit: "100"
+    });
+    const dryRunResponse = await fetch(
+      `${SUPABASE_URL}/rest/v1/translation_requests?${query.toString()}`,
+      { headers: supabaseHeaders(env.SUPABASE_SECRET_KEY) }
+    );
+    if (!dryRunResponse.ok) {
+      console.error("Retention dry-run lookup failed with status", dryRunResponse.status);
+      throw new Error("Could not inspect expired translation content.");
+    }
+    const eligible = await dryRunResponse.json();
+    console.log("Retention cleanup DRY RUN: eligible records found:", Array.isArray(eligible) ? eligible.length : 0);
+    return;
+  }
+
+  const queueQuery = new URLSearchParams({
+    select: "id,request_id,object_path",
+    deleted_at: "is.null",
+    order: "created_at.asc",
     limit: "100"
   });
-
-  const candidatesResponse = await fetch(
-    `${SUPABASE_URL}/rest/v1/translation_requests?${query.toString()}`,
+  const queueResponse = await fetch(
+    `${SUPABASE_URL}/rest/v1/translation_storage_deletion_queue?${queueQuery.toString()}`,
     { headers: supabaseHeaders(env.SUPABASE_SECRET_KEY) }
   );
-
-  if (!candidatesResponse.ok) {
-    console.error("Retention candidate lookup failed with status", candidatesResponse.status);
-    throw new Error("Could not inspect expired translation content.");
+  if (!queueResponse.ok) {
+    console.error("Retention queue lookup failed with status", queueResponse.status);
+    throw new Error("Could not inspect pending document deletions.");
   }
 
-  const candidates = await candidatesResponse.json();
-  if (!Array.isArray(candidates) || candidates.length === 0) {
-    console.log("Retention cleanup: no expired records found.");
-    return;
-  }
-
-  if (env.RETENTION_DELETE_ENABLED !== "true") {
-    console.log("Retention cleanup DRY RUN: eligible records found:", candidates.length);
-    return;
-  }
-
-  for (const candidate of candidates) {
+  const queuedObjects = await queueResponse.json();
+  for (const item of queuedObjects) {
     try {
-      if (candidate.source_file_path) {
-        const storageResponse = await fetch(
-          `${SUPABASE_URL}/storage/v1/object/${BUCKET}`,
-          {
-            method: "DELETE",
-            headers: supabaseHeaders(env.SUPABASE_SECRET_KEY, {
-              "Content-Type": "application/json"
-            }),
-            body: JSON.stringify({
-              prefixes: [String(candidate.source_file_path)]
-            })
-          }
-        );
-
-        if (!storageResponse.ok) {
-          console.error(
-            "Retention storage deletion failed for request",
-            candidate.id,
-            "with status",
-            storageResponse.status
-          );
-          continue;
+      const storageResponse = await fetch(
+        `${SUPABASE_URL}/storage/v1/object/${BUCKET}`,
+        {
+          method: "DELETE",
+          headers: supabaseHeaders(env.SUPABASE_SECRET_KEY, {
+            "Content-Type": "application/json"
+          }),
+          body: JSON.stringify({ prefixes: [String(item.object_path)] })
         }
+      );
+
+      if (!storageResponse.ok && storageResponse.status !== 404) {
+        console.error("Retention storage deletion failed for queue item", item.id, "with status", storageResponse.status);
+        continue;
       }
 
-      const updateFilters = {
-        id: "eq." + candidate.id,
-        status: "eq.Completed",
-        delivered_at: "lt." + cutoff,
-        content_deleted_at: "is.null"
-      };
-      updateFilters.source_file_path = candidate.source_file_path === null
-        ? "is.null"
-        : "eq." + candidate.source_file_path;
-      const updateQuery = new URLSearchParams(updateFilters);
-
-      const updateResponse = await fetch(
-        `${SUPABASE_URL}/rest/v1/translation_requests?${updateQuery.toString()}`,
+      const markQuery = new URLSearchParams({
+        id: "eq." + item.id,
+        deleted_at: "is.null"
+      });
+      const markResponse = await fetch(
+        `${SUPABASE_URL}/rest/v1/translation_storage_deletion_queue?${markQuery.toString()}`,
         {
           method: "PATCH",
           headers: supabaseHeaders(env.SUPABASE_SECRET_KEY, {
@@ -241,36 +252,18 @@ async function cleanupExpiredContent(env) {
             "Prefer": "return=representation"
           }),
           body: JSON.stringify({
-            source_text: null,
-            translated_text: null,
-            source_file_path: null,
-            content_deleted_at: new Date().toISOString()
+            deleted_at: new Date().toISOString(),
+            last_error: null
           })
         }
       );
-
-      if (!updateResponse.ok) {
-        console.error(
-          "Retention database cleanup failed for request",
-          candidate.id,
-          "with status",
-          updateResponse.status
-        );
+      if (!markResponse.ok) {
+        console.error("Retention queue completion update failed for item", item.id, "with status", markResponse.status);
         continue;
       }
-
-      const updatedRows = await updateResponse.json();
-      if (Array.isArray(updatedRows) && updatedRows.length === 1) {
-        console.log("Retention cleanup completed for request", candidate.id);
-      } else {
-        console.log("Retention cleanup skipped after eligibility changed for request", candidate.id);
-      }
+      console.log("Retention storage deletion completed for queue item", item.id);
     } catch (error) {
-      console.error(
-        "Retention cleanup failed for request",
-        candidate.id,
-        error?.message || "unknown error"
-      );
+      console.error("Retention queue item failed", item.id, error?.message || "unknown error");
     }
   }
 }
