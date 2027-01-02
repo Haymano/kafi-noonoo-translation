@@ -218,6 +218,29 @@ function addText(parent, label, value) {
   parent.appendChild(paragraph);
 }
 
+function countSourceWords(text) {
+  const trimmed = (text || "").trim();
+  return trimmed ? trimmed.split(/\s+/u).length : 0;
+}
+
+function getWordRate(direction) {
+  const rates = {
+    "English → Kafi Noonoo": 1.00,
+    "Kafi Noonoo → English": 1.00,
+    "Amharic → Kafi Noonoo": 1.50,
+    "Kafi Noonoo → Amharic": 1.50
+  };
+  return Object.prototype.hasOwnProperty.call(rates, direction)
+    ? rates[direction]
+    : null;
+}
+
+function calculateSuggestedQuote(wordCount, direction) {
+  const rate = getWordRate(direction);
+  if (!wordCount || rate === null) return null;
+  return Math.max(140, wordCount * rate);
+}
+
 async function loadRequests() {
   requestsList.replaceChildren();
   dashboardMessage.textContent = "Loading requests...";
@@ -290,6 +313,28 @@ async function loadRequests() {
     addText(card, "Direction", request.language_direction);
     addText(card, "Source text", request.source_text);
 
+    const sourceWordCount = countSourceWords(request.source_text);
+    const suggestedQuote = calculateSuggestedQuote(
+      sourceWordCount,
+      request.language_direction
+    );
+    addText(
+      card,
+      "Source word count",
+      request.source_text
+        ? String(sourceWordCount) + " words"
+        : (request.source_file_path
+            ? "Not available — attached document needs manual word count"
+            : "No source text provided")
+    );
+    addText(
+      card,
+      "Suggested quotation",
+      suggestedQuote === null
+        ? "Cannot calculate automatically for this request"
+        : suggestedQuote.toFixed(2) + " ETB"
+    );
+
     if (request.source_file_path) {
       const documentButton = document.createElement("button");
       documentButton.className = "document-button";
@@ -337,14 +382,16 @@ async function loadRequests() {
 
     const quoteLabel = document.createElement("label");
     quoteLabel.className = "field-label";
-    quoteLabel.textContent = "Approved quotation amount (ETB)";
+    quoteLabel.textContent = "Quotation amount (ETB) — review the suggested amount before saving";
     paymentPanel.appendChild(quoteLabel);
     const quoteInput = document.createElement("input");
     quoteInput.type = "number";
     quoteInput.min = "0";
     quoteInput.step = "0.01";
-    quoteInput.placeholder = "Enter approved quotation";
-    quoteInput.value = quote == null ? "" : quote.toFixed(2);
+    quoteInput.placeholder = "Review or enter quotation";
+    quoteInput.value = quote == null
+      ? (suggestedQuote === null ? "" : suggestedQuote.toFixed(2))
+      : quote.toFixed(2);
     paymentPanel.appendChild(quoteInput);
 
     const summary = document.createElement("div");
