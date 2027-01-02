@@ -264,6 +264,9 @@ footer a { color: var(--blue); text-decoration: none; }
 
     <p class="note" id="trackingMessage"></p>
 
+    <div id="paymentArea" class="note" aria-live="polite"></div>
+
+
   </div>
 </section>
 </main>
@@ -447,6 +450,35 @@ async function submitTranslation(event) {
     submitButton.textContent = isEnglish ? "SUBMIT REQUEST" : "ጥያቄዎን ያቅርቡ";
   }
 }
+
+async function loadCustomerPaymentArea(reference,trackingCode,isEnglish){
+ const area=document.getElementById("paymentArea");area.replaceChildren();
+ const response=await fetch("/api/payment-info",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({reference_number:reference,tracking_code:trackingCode})});
+ const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||"Could not load payment details.");
+ const heading=document.createElement("h3");heading.textContent=isEnglish?"Quotation and payment":"የዋጋ ግምትና ክፍያ";area.appendChild(heading);
+ if(data.quoted_amount==null){const p=document.createElement("p");p.textContent=isEnglish?"Your request is being reviewed. The confirmed quotation and payment instructions will appear here.":"ጥያቄዎ በመገምገም ላይ ነው። የተረጋገጠው ዋጋና የክፍያ መመሪያ እዚህ ይታያል።";area.appendChild(p);return;}
+ const quote=Number(data.quoted_amount),paid=Number(data.net_paid||0),balance=Math.max(0,quote-paid);
+ const summary=document.createElement("p");summary.textContent=(isEnglish?"Confirmed quotation: ":"የተረጋገጠ ዋጋ: ")+quote.toFixed(2)+" ETB | "+(isEnglish?"Paid: ":"የተከፈለ: ")+paid.toFixed(2)+" ETB | "+(isEnglish?"Balance: ":"ቀሪ: ")+balance.toFixed(2)+" ETB";area.appendChild(summary);
+ if(data.latest_receipt_status){const status=document.createElement("p");status.textContent=(isEnglish?"Latest receipt: ":"የመጨረሻ ደረሰኝ: ")+data.latest_receipt_status+(data.latest_receipt_note?" — "+data.latest_receipt_note:"");area.appendChild(status);}
+ if(balance<=0){const done=document.createElement("p");done.textContent=isEnglish?"Your recorded payment covers the quotation.":"የተመዘገበው ክፍያ የተጠየቀውን ዋጋ ሸፍኗል።";area.appendChild(done);return;}
+ const methodLabel=document.createElement("label");methodLabel.textContent=isEnglish?"Choose payment method":"የክፍያ ዘዴ ይምረጡ";area.appendChild(methodLabel);
+ const method=document.createElement("select");method.innerHTML='<option>Telebirr</option><option>CBE Birr</option><option>Bank transfer</option>';area.appendChild(method);
+ const instructions=document.createElement("p");instructions.className="note";area.appendChild(instructions);
+ function show(){const p=data.payment_instructions[method.value];instructions.textContent=method.value==="Bank transfer"?"Commercial Bank of Ethiopia | Account: "+p.account_number+" | Account holder: "+p.account_holder:"Send to "+method.value+": "+p.phone;}
+ method.addEventListener("change",show);show();
+ const form=document.createElement("form");form.style.marginTop="14px";
+ const amountLabel=document.createElement("label");amountLabel.textContent=isEnglish?"Amount paid (ETB)":"የከፈሉት መጠን (ብር)";form.appendChild(amountLabel);
+ const amount=document.createElement("input");amount.type="number";amount.min="0.01";amount.max=balance.toFixed(2);amount.step="0.01";amount.required=true;amount.value=balance.toFixed(2);form.appendChild(amount);
+ const refLabel=document.createElement("label");refLabel.textContent=isEnglish?"Transaction reference (optional)":"የግብይት ማጣቀሻ (አማራጭ)";form.appendChild(refLabel);
+ const ref=document.createElement("input");ref.type="text";ref.maxLength=160;form.appendChild(ref);
+ const fileLabel=document.createElement("label");fileLabel.textContent=isEnglish?"Upload payment receipt (PDF/JPG/PNG/WEBP, max 10 MB)":"የክፍያ ደረሰኝ ያያይዙ (PDF/JPG/PNG/WEBP፣ ከ10 MB በታች)";form.appendChild(fileLabel);
+ const file=document.createElement("input");file.type="file";file.accept=".pdf,.jpg,.jpeg,.png,.webp";file.required=true;form.appendChild(file);
+ const submit=document.createElement("button");submit.className="button blue";submit.type="submit";submit.textContent=isEnglish?"SUBMIT RECEIPT FOR REVIEW":"ደረሰኙን ለማረጋገጥ ያስገቡ";form.appendChild(submit);
+ const note=document.createElement("p");note.className="note";form.appendChild(note);
+ form.addEventListener("submit",async e=>{e.preventDefault();if(!file.files[0])return;const fd=new FormData();fd.append("reference_number",reference);fd.append("tracking_code",trackingCode);fd.append("payment_method",method.value);fd.append("amount",amount.value);fd.append("transaction_reference",ref.value);fd.append("receipt",file.files[0]);submit.disabled=true;note.textContent=isEnglish?"Submitting receipt...":"ደረሰኙ በመላክ ላይ...";try{const r=await fetch("/api/submit-receipt",{method:"POST",body:fd});const result=await r.json().catch(()=>({}));if(!r.ok)throw new Error(result.error||"Submission failed");note.textContent=result.message;form.reset();}catch(err){note.textContent=err.message;}finally{submit.disabled=false;}});
+ area.appendChild(form);
+}
+
 async function checkRequest() {
   const reference = document.getElementById("reference").value.trim();
   const trackingCode = document.getElementById("trackingCode").value.trim();
@@ -481,6 +513,7 @@ async function checkRequest() {
     }
 
     const request = rows[0];
+    await loadCustomerPaymentArea(reference, trackingCode, isEnglish);
     let result = isEnglish
       ? "Request status: " + request.request_status
       : "የጥያቄው ሁኔታ: " + request.request_status;
