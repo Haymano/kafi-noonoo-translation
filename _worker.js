@@ -565,7 +565,8 @@ export default {
     if (url.pathname === "/api/submit-receipt") {
       if (request.method !== "POST") return json({error:"Method not allowed."},405);
       try { return await submitPaymentReceipt(request,env); } catch(error) { console.error("Receipt submission error",error?.message||"unknown"); return json({error:"Receipt submission failed. Please try again."},500); }
-    }\n    if (url.pathname === "/api/track") {
+    }
+    if (url.pathname === "/api/track") {
       if (request.method !== "POST") return json({ error: "Method not allowed." }, 405);
       try {
         return await trackRequest(request, env);
