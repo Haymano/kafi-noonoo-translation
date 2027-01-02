@@ -524,8 +524,16 @@ async function checkRequest() {
 
     if (request.request_status === "Content deleted under 90-day retention policy") {
       result += isEnglish
-        ? "\n\nThe translation content was removed after the 90-day retention period. Any uploaded source document is being securely removed."
-        : "\n\nየ90 ቀን የማቆያ ጊዜ ካበቃ በኋላ የትርጉሙ ይዘት ተወግዷል። የተላከው ዋና ሰነድም በደህንነት እየተወገደ ነው።";
+        ? "\n\nThe translation content and uploaded source document have been removed under the 90-day retention policy."
+        : "\n\nበ90 ቀን የማቆያ ፖሊሲ መሠረት የትርጉሙ ይዘትና የተላከው ዋና ሰነድ ተወግደዋል።";
+    } else if (request.request_status === "Content expired; uploaded document removal pending") {
+      result += isEnglish
+        ? "\n\nThe translation content has expired. Secure removal of the uploaded source document is still being processed."
+        : "\n\nየትርጉሙ ይዘት የማቆያ ጊዜ አብቅቷል። የተላከው ዋና ሰነድ በደህንነት የማስወገድ ሂደት ላይ ነው።";
+    } else if (request.request_status === "Content expired; cleanup pending") {
+      result += isEnglish
+        ? "\n\nThe 90-day retention period has ended. The content is awaiting the scheduled secure cleanup."
+        : "\n\nየ90 ቀን የማቆያ ጊዜ አብቅቷል። ይዘቱ በቀጠሮ የደህንነት ማስወገድ ሂደት ላይ ነው።";
     } else if (request.translated_text) {
       result += isEnglish
         ? "\n\nTranslation:\n" + request.translated_text
