@@ -133,6 +133,11 @@
       margin-bottom: 20px;
       overflow-wrap: anywhere;
     }
+    .payment-panel { margin-top:22px; padding-top:18px; border-top:1px solid #E4E7EC; }
+    .payment-panel input, .payment-panel select { width:100%; padding:10px; margin:6px 0; border:1px solid #D0D5DD; border-radius:5px; font-size:14px; }
+    .payment-summary { background:#F4F6F4; border-radius:6px; padding:12px; line-height:1.7; margin:12px 0; }
+    .payment-record { border-bottom:1px solid #EAECF0; padding:8px 0; line-height:1.5; overflow-wrap:anywhere; }
+    .record-payment { background:#1769AA; color:white; margin-top:12px; }
   </style>
 </head>
 
@@ -230,7 +235,8 @@ async function loadRequests() {
       translated_text,
       reference_number,
       source_file_path,
-      admin_notes
+      admin_notes,
+      quoted_amount
     `)
     .order("created_at", { ascending: false });
 
@@ -240,6 +246,24 @@ async function loadRequests() {
       "Could not load requests. Please refresh and try again.";
     return;
   }
+
+  const { data: paymentRows, error: paymentError } = await supabaseClient
+    .from("translation_payments")
+    .select("id, request_id, transaction_type, payment_stage, amount, payment_method, transaction_date, transaction_reference, admin_note")
+    .order("transaction_date", { ascending: false });
+
+  if (paymentError) {
+    console.error(paymentError);
+    dashboardMessage.textContent = "Orders loaded, but payment records could not be loaded. Check administrator permissions.";
+    return;
+  }
+
+  const paymentsByRequest = {};
+  (paymentRows || []).forEach(payment => {
+    const key = String(payment.request_id);
+    if (!paymentsByRequest[key]) paymentsByRequest[key] = [];
+    paymentsByRequest[key].push(payment);
+  });
 
   if (!data || data.length === 0) {
     dashboardMessage.textContent = "No translation requests yet.";
@@ -296,6 +320,161 @@ async function loadRequests() {
       card.appendChild(documentButton);
     }
 
+    const paymentPanel = document.createElement("div");
+    paymentPanel.className = "payment-panel";
+    const paymentHeading = document.createElement("h3");
+    paymentHeading.textContent = "Quotation & Payments";
+    paymentPanel.appendChild(paymentHeading);
+
+    const orderPayments = paymentsByRequest[String(request.id)] || [];
+    const received = orderPayments.filter(p => p.transaction_type === "payment")
+      .reduce((sum,p) => sum + Number(p.amount), 0);
+    const refunded = orderPayments.filter(p => p.transaction_type === "refund")
+      .reduce((sum,p) => sum + Number(p.amount), 0);
+    const netPaid = received - refunded;
+    const quote = request.quoted_amount == null ? null : Number(request.quoted_amount);
+    const balance = quote == null ? null : quote - netPaid;
+
+    const quoteLabel = document.createElement("label");
+    quoteLabel.className = "field-label";
+    quoteLabel.textContent = "Approved quotation amount (ETB)";
+    paymentPanel.appendChild(quoteLabel);
+    const quoteInput = document.createElement("input");
+    quoteInput.type = "number";
+    quoteInput.min = "0";
+    quoteInput.step = "0.01";
+    quoteInput.placeholder = "Enter approved quotation";
+    quoteInput.value = quote == null ? "" : quote.toFixed(2);
+    paymentPanel.appendChild(quoteInput);
+
+    const summary = document.createElement("div");
+    summary.className = "payment-summary";
+    summary.textContent = "Total received: " + received.toFixed(2) +
+      " ETB | Refunded: " + refunded.toFixed(2) +
+      " ETB | Net paid: " + netPaid.toFixed(2) +
+      " ETB | Balance: " + (balance == null ? "Quotation not set" : balance.toFixed(2) + " ETB");
+    paymentPanel.appendChild(summary);
+
+    const historyTitle = document.createElement("h4");
+    historyTitle.textContent = "Payment history";
+    paymentPanel.appendChild(historyTitle);
+    if (orderPayments.length === 0) {
+      const empty = document.createElement("p");
+      empty.className = "message";
+      empty.textContent = "No payments or refunds recorded.";
+      paymentPanel.appendChild(empty);
+    } else {
+      orderPayments.forEach(payment => {
+        const record = document.createElement("div");
+        record.className = "payment-record";
+        const kind = payment.transaction_type === "refund" ? "Refund" : "Payment (" + payment.payment_stage + ")";
+        record.textContent = kind + " — " + Number(payment.amount).toFixed(2) +
+          " ETB — " + payment.payment_method + " — " +
+          new Date(payment.transaction_date).toLocaleString() +
+          (payment.transaction_reference ? " — Ref: " + payment.transaction_reference : "") +
+          (payment.admin_note ? " — Note: " + payment.admin_note : "");
+        paymentPanel.appendChild(record);
+      });
+    }
+
+    const entryTitle = document.createElement("h4");
+    entryTitle.textContent = "Record a payment or refund";
+    entryTitle.style.marginTop = "18px";
+    paymentPanel.appendChild(entryTitle);
+
+    const typeSelect = document.createElement("select");
+    typeSelect.innerHTML = '<option value="payment">Payment received</option><option value="refund">Refund issued</option>';
+    paymentPanel.appendChild(typeSelect);
+    const stageSelect = document.createElement("select");
+    stageSelect.innerHTML = '<option value="advance">Advance payment</option><option value="full">Full payment</option><option value="balance">Balance payment</option>';
+    paymentPanel.appendChild(stageSelect);
+    typeSelect.addEventListener("change", () => { stageSelect.disabled = typeSelect.value === "refund"; });
+
+    const amountInput = document.createElement("input");
+    amountInput.type = "number";
+    amountInput.min = "0.01";
+    amountInput.step = "0.01";
+    amountInput.placeholder = "Amount (ETB)";
+    paymentPanel.appendChild(amountInput);
+
+    const methodSelect = document.createElement("select");
+    methodSelect.innerHTML = '<option value="Telebirr">Telebirr</option><option value="CBE Birr">CBE Birr</option><option value="Bank transfer">Bank transfer</option>';
+    paymentPanel.appendChild(methodSelect);
+
+    const dateInput = document.createElement("input");
+    dateInput.type = "date";
+    dateInput.value = new Date().toISOString().slice(0,10);
+    paymentPanel.appendChild(dateInput);
+
+    const referenceInput = document.createElement("input");
+    referenceInput.type = "text";
+    referenceInput.placeholder = "Transaction reference (optional)";
+    paymentPanel.appendChild(referenceInput);
+
+    const noteInput = document.createElement("textarea");
+    noteInput.placeholder = "Private payment note (optional)";
+    noteInput.style.minHeight = "70px";
+    paymentPanel.appendChild(noteInput);
+
+    const recordButton = document.createElement("button");
+    recordButton.className = "record-payment";
+    recordButton.textContent = "RECORD TRANSACTION";
+    paymentPanel.appendChild(recordButton);
+
+    recordButton.addEventListener("click", async () => {
+      const amount = Number(amountInput.value);
+      const isRefund = typeSelect.value === "refund";
+      const quoteValue = quoteInput.value.trim() === "" ? null : Number(quoteInput.value);
+
+      if (!Number.isFinite(amount) || amount <= 0) {
+        alert("Enter a valid transaction amount."); return;
+      }
+      if (!dateInput.value) { alert("Select the transaction date."); return; }
+      if (quoteInput.value.trim() !== "" && (!Number.isFinite(quoteValue) || quoteValue <= 0)) {
+        alert("Enter a valid quotation amount."); return;
+      }
+      if (isRefund && amount > netPaid) {
+        alert("The refund cannot exceed the net amount received."); return;
+      }
+      if (!isRefund && quoteValue !== null && amount > Math.max(0, quoteValue - netPaid)) {
+        alert("This payment exceeds the outstanding quotation balance."); return;
+      }
+
+      recordButton.disabled = true;
+      recordButton.textContent = "SAVING...";
+      try {
+        const { error: quoteError } = await supabaseClient
+          .from("translation_requests")
+          .update({ quoted_amount: quoteValue })
+          .eq("id", request.id);
+        if (quoteError) throw quoteError;
+
+        const { error: insertError } = await supabaseClient
+          .from("translation_payments")
+          .insert({
+            request_id: request.id,
+            transaction_type: typeSelect.value,
+            payment_stage: isRefund ? null : stageSelect.value,
+            amount,
+            payment_method: methodSelect.value,
+            transaction_date: new Date(dateInput.value + "T12:00:00").toISOString(),
+            transaction_reference: referenceInput.value.trim() || null,
+            admin_note: noteInput.value.trim() || null
+          });
+        if (insertError) throw insertError;
+
+        alert("Transaction recorded successfully.");
+        await loadRequests();
+      } catch (error) {
+        console.error(error);
+        alert("Could not record the transaction. Please try again.");
+      } finally {
+        recordButton.disabled = false;
+        recordButton.textContent = "RECORD TRANSACTION";
+      }
+    });
+    card.appendChild(paymentPanel);
+
     const statusLabel = document.createElement("label");
     statusLabel.className = "field-label";
     statusLabel.textContent = "Request Status";
@@ -339,6 +518,11 @@ async function loadRequests() {
     saveButton.textContent = "SAVE CHANGES";
 
     saveButton.addEventListener("click", async () => {
+      const enteredQuote = quoteInput.value.trim() === "" ? null : Number(quoteInput.value);
+      if (quoteInput.value.trim() !== "" && (!Number.isFinite(enteredQuote) || enteredQuote <= 0)) {
+        alert("Enter a valid quotation amount greater than zero.");
+        return;
+      }
       saveButton.disabled = true;
       saveButton.textContent = "SAVING...";
 
@@ -348,7 +532,8 @@ async function loadRequests() {
           .update({
             status: statusSelect.value,
             translated_text: translationInput.value,
-            admin_notes: notesInput.value
+            admin_notes: notesInput.value,
+            quoted_amount: enteredQuote
           })
           .eq("id", request.id);
 
