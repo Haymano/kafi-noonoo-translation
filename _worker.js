@@ -254,7 +254,8 @@ async function submitPaymentReceipt(request,env){
   return json({success:true,message:"Receipt submitted for administrator verification. Your payment is not yet approved."});
 }
 
-\nconst RETENTION_TEST_QUEUE_ID = 1;
+
+const RETENTION_TEST_QUEUE_ID = 1;
 const RETENTION_TEST_REQUEST_ID = 10;
 const RETENTION_TEST_OBJECT_PATH = "a60b321f-2736-4f0d-b225-3f3da6547f95.txt";
 
@@ -557,7 +558,14 @@ export default {
         return json({ error: "An unexpected error occurred. Please try again." }, 500);
       }
     }
-    if (url.pathname === "/api/payment-info") {\n      if (request.method !== "POST") return json({error:"Method not allowed."},405);\n      try { return await getPaymentInfo(request,env); } catch(error) { console.error("Payment info error",error?.message||"unknown"); return json({error:"Unable to load payment information."},500); }\n    }\n    if (url.pathname === "/api/submit-receipt") {\n      if (request.method !== "POST") return json({error:"Method not allowed."},405);\n      try { return await submitPaymentReceipt(request,env); } catch(error) { console.error("Receipt submission error",error?.message||"unknown"); return json({error:"Receipt submission failed. Please try again."},500); }\n    }\n    if (url.pathname === "/api/track") {
+    if (url.pathname === "/api/payment-info") {
+      if (request.method !== "POST") return json({error:"Method not allowed."},405);
+      try { return await getPaymentInfo(request,env); } catch(error) { console.error("Payment info error",error?.message||"unknown"); return json({error:"Unable to load payment information."},500); }
+    }
+    if (url.pathname === "/api/submit-receipt") {
+      if (request.method !== "POST") return json({error:"Method not allowed."},405);
+      try { return await submitPaymentReceipt(request,env); } catch(error) { console.error("Receipt submission error",error?.message||"unknown"); return json({error:"Receipt submission failed. Please try again."},500); }
+    }\n    if (url.pathname === "/api/track") {
       if (request.method !== "POST") return json({ error: "Method not allowed." }, 405);
       try {
         return await trackRequest(request, env);
