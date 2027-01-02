@@ -126,6 +126,7 @@ DECLARE
   v_quoted_amount numeric;
   v_net_paid numeric;
   v_content_deleted_at timestamptz;
+  v_delivered_at timestamptz;
   v_storage_deletion_pending boolean := false;
 BEGIN
   SELECT
@@ -133,13 +134,15 @@ BEGIN
     tr.status,
     tr.translated_text,
     tr.quoted_amount,
-    tr.content_deleted_at
+    tr.content_deleted_at,
+    tr.delivered_at
   INTO
     v_request_id,
     v_status,
     v_translation,
     v_quoted_amount,
-    v_content_deleted_at
+    v_content_deleted_at,
+    v_delivered_at
   FROM public.translation_requests tr
   WHERE tr.reference_number = upper(trim(p_reference_number))
     AND tr.tracking_code = upper(trim(p_tracking_code))
@@ -152,6 +155,27 @@ BEGIN
 
   request_status := v_status;
   translated_text := NULL;
+
+  IF v_delivered_at IS NOT NULL
+     AND v_delivered_at <= now() - interval '90 days'
+  THEN
+    SELECT EXISTS (
+      SELECT 1
+      FROM public.translation_storage_deletion_queue q
+      WHERE q.request_id = v_request_id
+        AND q.deleted_at IS NULL
+        AND q.object_path IS NOT NULL
+    )
+    INTO v_storage_deletion_pending;
+
+    IF v_storage_deletion_pending THEN
+      request_status := 'Content expired; uploaded document removal pending';
+    ELSE
+      request_status := 'Content expired; cleanup pending';
+    END IF;
+    RETURN NEXT;
+    RETURN;
+  END IF;
 
   IF v_content_deleted_at IS NOT NULL THEN
     SELECT EXISTS (
