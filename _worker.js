@@ -38,6 +38,11 @@ function supabaseHeaders(secret, extra = {}) {
   };
 }
 
+function isSafeRetentionObjectPath(path) {
+  return typeof path === "string" &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\.(pdf|jpg|png|webp|txt)$/i.test(path);
+}
+
 async function submitRequest(request, env) {
   if (!isSameOrigin(request)) return json({ error: "Forbidden origin." }, 403);
   if (!env.SUPABASE_SECRET_KEY) {
@@ -223,6 +228,19 @@ async function cleanupExpiredContent(env) {
   const queuedObjects = await queueResponse.json();
   for (const item of queuedObjects) {
     try {
+      if (!isSafeRetentionObjectPath(item.object_path)) {
+        console.error("Retention queue item has an invalid object path; manual review required:", item.id);
+        await fetch(
+          `${SUPABASE_URL}/rest/v1/translation_storage_deletion_queue?id=eq.${item.id}&deleted_at=is.null`,
+          {
+            method: "PATCH",
+            headers: supabaseHeaders(env.SUPABASE_SECRET_KEY, { "Content-Type": "application/json" }),
+            body: JSON.stringify({ last_error: "Invalid object path; manual review required." })
+          }
+        );
+        continue;
+      }
+
       const storageResponse = await fetch(
         `${SUPABASE_URL}/storage/v1/object/${BUCKET}`,
         {
@@ -230,12 +248,26 @@ async function cleanupExpiredContent(env) {
           headers: supabaseHeaders(env.SUPABASE_SECRET_KEY, {
             "Content-Type": "application/json"
           }),
-          body: JSON.stringify({ prefixes: [String(item.object_path)] })
+          body: JSON.stringify({ prefixes: [item.object_path] })
         }
       );
 
-      if (!storageResponse.ok && storageResponse.status !== 404) {
+      let alreadyAbsent = false;
+      if (storageResponse.status === 404) {
+        let storageError = {};
+        try { storageError = await storageResponse.json(); } catch {}
+        alreadyAbsent = storageError.code === "NoSuchKey";
+      }
+      if (!storageResponse.ok && !alreadyAbsent) {
         console.error("Retention storage deletion failed for queue item", item.id, "with status", storageResponse.status);
+        await fetch(
+          `${SUPABASE_URL}/rest/v1/translation_storage_deletion_queue?id=eq.${item.id}&deleted_at=is.null`,
+          {
+            method: "PATCH",
+            headers: supabaseHeaders(env.SUPABASE_SECRET_KEY, { "Content-Type": "application/json" }),
+            body: JSON.stringify({ last_error: "Storage deletion failed; will retry." })
+          }
+        );
         continue;
       }
 
