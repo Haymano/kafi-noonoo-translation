@@ -316,7 +316,8 @@ footer a { color: var(--blue); text-decoration: none; }
          data-am="የሚተረጎም ጽሑፍ">
     Text to Translate
   </label>
-  <textarea id="sourceText"></textarea>
+  <textarea id="sourceText" aria-describedby="sourceWordCount documentWordCountNote"></textarea>
+  <p class="note" id="sourceWordCount" aria-live="polite">0 words</p>
 
   <label data-en="Attach a Document (Optional)"
          data-am="ሰነድ ያያይዙ (አማራጭ)">
@@ -327,6 +328,11 @@ footer a { color: var(--blue); text-decoration: none; }
     type="file"
     accept=".pdf,.jpg,.jpeg,.png,.webp,.txt"
   >
+  <p class="note" id="documentWordCountNote"
+     data-en="For attached documents, the administrator will check the word count and confirm the quotation."
+     data-am="ከተያያዙ ሰነዶች የቃላት ብዛት በአስተዳዳሪው ይመረመራል፤ የዋጋ ግምቱም ይረጋገጣል።">
+    For attached documents, the administrator will check the word count and confirm the quotation.
+  </p>
 
   <button class="button blue" type="submit"
     data-en="SUBMIT REQUEST"
@@ -341,6 +347,22 @@ footer a { color: var(--blue); text-decoration: none; }
 
 <script>
 let currentLanguage = "en";
+
+function countSourceWords(text) {
+  const trimmed = (text || "").trim();
+  return trimmed ? trimmed.split(/\\s+/u).length : 0;
+}
+
+function updateSourceWordCount() {
+  const text = document.getElementById("sourceText").value;
+  const count = countSourceWords(text);
+  const counter = document.getElementById("sourceWordCount");
+  counter.textContent = currentLanguage === "en"
+    ? `${count} ${count === 1 ? "word" : "words"}`
+    : `ቃላት: ${count}`;
+}
+
+document.getElementById("sourceText").addEventListener("input", updateSourceWordCount);
 
 function switchLanguage() {
   currentLanguage = currentLanguage === "en" ? "am" : "en";
