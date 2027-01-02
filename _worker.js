@@ -188,7 +188,73 @@ async function trackRequest(request, env) {
 
 
 
-const RETENTION_TEST_QUEUE_ID = 1;
+
+async function getPaymentInfo(request, env) {
+  if (!isSameOrigin(request)) return json({error:"Forbidden origin."},403);
+  if (!env.SUPABASE_SECRET_KEY) return json({error:"Service unavailable."},503);
+  let body; try { body=await request.json(); } catch { return json({error:"Invalid request."},400); }
+  const reference=String(body.reference_number||"").trim();
+  const trackingCode=String(body.tracking_code||"").trim();
+  if (!reference||!trackingCode||reference.length>100||trackingCode.length>100) return json({error:"Enter valid tracking details."},400);
+  const response=await fetch(`${SUPABASE_URL}/rest/v1/rpc/customer_payment_info`,{
+    method:"POST",headers:supabaseHeaders(env.SUPABASE_SECRET_KEY,{"Content-Type":"application/json"}),
+    body:JSON.stringify({p_reference_number:reference,p_tracking_code:trackingCode})
+  });
+  if(!response.ok){console.error("Payment information lookup failed",response.status);return json({error:"Unable to load payment information."},502);}
+  const rows=await response.json(); if(!Array.isArray(rows)||!rows[0]) return json({error:"Request not found."},404);
+  const row=rows[0];
+  return json({...row,payment_instructions:row.quoted_amount==null?null:{
+    Telebirr:{phone:"+251900257449"},
+    "CBE Birr":{phone:"+251900257449"},
+    "Bank transfer":{bank:"Commercial Bank of Ethiopia",account_number:"1000097052461",account_holder:"Haymanot Kemeto Keto"}
+  }});
+}
+
+async function submitPaymentReceipt(request,env){
+  if(!isSameOrigin(request)) return json({error:"Forbidden origin."},403);
+  if(!env.SUPABASE_SECRET_KEY) return json({error:"Service unavailable."},503);
+  let form;try{form=await request.formData();}catch{return json({error:"Invalid submission."},400);}
+  const reference=String(form.get("reference_number")||"").trim();
+  const trackingCode=String(form.get("tracking_code")||"").trim();
+  const method=String(form.get("payment_method")||"");
+  const amount=Number(form.get("amount"));
+  const transactionReference=String(form.get("transaction_reference")||"").trim().slice(0,160);
+  const file=form.get("receipt");
+  if(!reference||!trackingCode||reference.length>100||trackingCode.length>100) return json({error:"Enter valid tracking details."},400);
+  if(!["Telebirr","CBE Birr","Bank transfer"].includes(method)) return json({error:"Select a supported payment method."},400);
+  if(!Number.isFinite(amount)||amount<=0||amount>100000000) return json({error:"Enter a valid amount."},400);
+  if(!(file instanceof File)||file.size<1||file.size>10*1024*1024) return json({error:"Attach a receipt up to 10 MB."},400);
+  const types={"application/pdf":"pdf","image/jpeg":"jpg","image/png":"png","image/webp":"webp"};
+  if(!types[file.type]) return json({error:"Receipt must be PDF, JPG, PNG or WEBP."},400);
+  const infoResponse=await fetch(`${SUPABASE_URL}/rest/v1/rpc/customer_payment_info`,{
+    method:"POST",headers:supabaseHeaders(env.SUPABASE_SECRET_KEY,{"Content-Type":"application/json"}),
+    body:JSON.stringify({p_reference_number:reference,p_tracking_code:trackingCode})
+  });
+  if(!infoResponse.ok)return json({error:"Unable to verify request."},502);
+  const rows=await infoResponse.json();if(!Array.isArray(rows)||!rows[0])return json({error:"Request not found."},404);
+  const order=rows[0];if(order.quoted_amount==null||Number(order.quoted_amount)<=0)return json({error:"The administrator has not confirmed your quotation yet."},409);
+  const balance=Number(order.quoted_amount)-Number(order.net_paid||0);
+  if(balance<=0)return json({error:"This request has no outstanding balance."},409);
+  if(amount>balance+0.0001)return json({error:"The amount exceeds the outstanding balance."},400);
+  const path=`${crypto.randomUUID()}.${types[file.type]}`;
+  const bytes=await file.arrayBuffer();
+  const upload=await fetch(`${SUPABASE_URL}/storage/v1/object/payment-receipts/${path}`,{
+    method:"POST",headers:supabaseHeaders(env.SUPABASE_SECRET_KEY,{"Content-Type":file.type,"x-upsert":"false"}),body:bytes
+  });
+  if(!upload.ok){console.error("Receipt storage upload failed",upload.status);return json({error:"Receipt upload failed. Please try again."},502);}
+  const insert=await fetch(`${SUPABASE_URL}/rest/v1/translation_receipts`,{
+    method:"POST",headers:supabaseHeaders(env.SUPABASE_SECRET_KEY,{"Content-Type":"application/json","Prefer":"return=minimal"}),
+    body:JSON.stringify({request_id:order.request_id,receipt_path:path,payment_method:method,claimed_amount:amount,customer_transaction_reference:transactionReference||null})
+  });
+  if(!insert.ok){
+    await fetch(`${SUPABASE_URL}/storage/v1/object/payment-receipts`,{method:"DELETE",headers:supabaseHeaders(env.SUPABASE_SECRET_KEY,{"Content-Type":"application/json"}),body:JSON.stringify({prefixes:[path]})});
+    if(insert.status===409)return json({error:"A receipt is already awaiting review. Please wait for the administrator's decision."},409);
+    console.error("Receipt record insert failed",insert.status);return json({error:"Receipt could not be registered. Please try again."},502);
+  }
+  return json({success:true,message:"Receipt submitted for administrator verification. Your payment is not yet approved."});
+}
+
+\nconst RETENTION_TEST_QUEUE_ID = 1;
 const RETENTION_TEST_REQUEST_ID = 10;
 const RETENTION_TEST_OBJECT_PATH = "a60b321f-2736-4f0d-b225-3f3da6547f95.txt";
 
@@ -491,7 +557,7 @@ export default {
         return json({ error: "An unexpected error occurred. Please try again." }, 500);
       }
     }
-    if (url.pathname === "/api/track") {
+    if (url.pathname === "/api/payment-info") {\n      if (request.method !== "POST") return json({error:"Method not allowed."},405);\n      try { return await getPaymentInfo(request,env); } catch(error) { console.error("Payment info error",error?.message||"unknown"); return json({error:"Unable to load payment information."},500); }\n    }\n    if (url.pathname === "/api/submit-receipt") {\n      if (request.method !== "POST") return json({error:"Method not allowed."},405);\n      try { return await submitPaymentReceipt(request,env); } catch(error) { console.error("Receipt submission error",error?.message||"unknown"); return json({error:"Receipt submission failed. Please try again."},500); }\n    }\n    if (url.pathname === "/api/track") {
       if (request.method !== "POST") return json({ error: "Method not allowed." }, 405);
       try {
         return await trackRequest(request, env);
