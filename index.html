@@ -522,7 +522,11 @@ async function checkRequest() {
       ? "Request status: " + request.request_status
       : "የጥያቄው ሁኔታ: " + request.request_status;
 
-    if (request.translated_text) {
+    if (request.request_status === "Content deleted under 90-day retention policy") {
+      result += isEnglish
+        ? "\n\nThe translation and uploaded source document were securely deleted after the 90-day retention period."
+        : "\n\nየ90 ቀን የማቆያ ጊዜ ካበቃ በኋላ ትርጉሙና የተላከው ዋና ሰነድ በደህንነት ተሰርዘዋል።";
+    } else if (request.translated_text) {
       result += isEnglish
         ? "\n\nTranslation:\n" + request.translated_text
         : "\n\nትርጉም:\n" + request.translated_text;
